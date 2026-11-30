@@ -116,7 +116,7 @@ func Classify(err error) exitClass {
 		return ce.class
 	}
 	switch {
-	case errors.Is(err, github.ErrNotInstalled), errors.Is(err, github.ErrNotAuthenticated), errors.Is(err, github.ErrUnreachable):
+	case errors.Is(err, github.ErrNotInstalled), errors.Is(err, github.ErrNotAuthenticated), errors.Is(err, github.ErrUnreachable), errors.Is(err, github.ErrMissingScope):
 		return classUnavailable
 	case errors.Is(err, github.ErrNoRemote), errors.Is(err, todo.ErrMissing):
 		return classNoInput

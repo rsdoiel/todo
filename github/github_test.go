@@ -168,12 +168,12 @@ func TestClose(t *testing.T) {
 func TestCreate(t *testing.T) {
 	f := fakegh.New(t)
 	f.On(t, "issue_create", "https://github.com/a/b/issues/42\n", "", 0)
-	n, err := New("").Create("a/b", "A title", "line one\n- line two\n")
+	n, url, err := New("").Create("a/b", "A title", "line one\n- line two\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 42 {
-		t.Errorf("number = %d, want 42", n)
+	if n != 42 || url != "https://github.com/a/b/issues/42" {
+		t.Errorf("number, url = %d, %q; want 42 and the issue's URL", n, url)
 	}
 	want := []string{"issue", "create", "-R", "a/b", "--title", "A title", "--body-file", "-"}
 	if c := f.Calls(t); len(c) != 1 || !reflect.DeepEqual(c[0], want) {
@@ -183,7 +183,7 @@ func TestCreate(t *testing.T) {
 		t.Errorf("body on stdin = %q", got)
 	}
 	f.On(t, "issue_create", "created, no url here\n", "", 0)
-	if _, err := New("").Create("a/b", "t", ""); !errors.Is(err, ErrCommand) {
+	if _, _, err := New("").Create("a/b", "t", ""); !errors.Is(err, ErrCommand) {
 		t.Errorf("err = %v, want ErrCommand when the number cannot be read", err)
 	}
 }
@@ -305,5 +305,152 @@ func TestOriginGivesHostAndRepo(t *testing.T) {
 	}
 	if _, _, err := Origin(t.TempDir()); !errors.Is(err, ErrNoRemote) {
 		t.Errorf("err = %v, want ErrNoRemote outside a repository", err)
+	}
+}
+
+const projectJSON = `{"totalCount":5,"items":[
+ {"id":"I1","title":"One","content":{"type":"Issue","number":7,"repository":"o/r1","title":"One","body":"first\r\nsecond","url":"https://github.com/o/r1/issues/7"}},
+ {"id":"I2","title":"Draft","content":{"type":"DraftIssue","id":"D2","title":"Draft","body":"not an issue"}},
+ {"id":"I3","title":"A PR","content":{"type":"PullRequest","number":9,"repository":"o/r1","title":"A PR","body":"pr"}},
+ {"id":"I4","title":"Seven again","content":{"type":"Issue","number":7,"repository":"o/r2","title":"Seven again","body":""}},
+ {"id":"I5","title":"Gone","content":{}}
+]}`
+
+func TestProjectIssues(t *testing.T) {
+	f := fakegh.New(t)
+	f.On(t, "project_item-list_6", projectJSON, "", 0)
+	got, err := New("").ProjectIssues("org", 6, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ProjectIssue{
+		{Repo: "o/r1", Issue: Issue{Number: 7, Title: "One", Body: "first\r\nsecond", State: "OPEN"}},
+		{Repo: "o/r2", Issue: Issue{Number: 7, Title: "Seven again", Body: "", State: "OPEN"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("issues = %+v\nwant %+v", got, want)
+	}
+	wantArgs := []string{"project", "item-list", "6", "--owner", "org", "--format", "json", "--limit", "1000", "--query", "is:issue is:open"}
+	if c := f.Calls(t); len(c) != 1 || !reflect.DeepEqual(c[0], wantArgs) {
+		t.Errorf("calls = %q, want %q", c, wantArgs)
+	}
+}
+
+func TestProjectIssuesAssigneeQuery(t *testing.T) {
+	for assignee, query := range map[string]string{
+		"@rsdoiel": "is:issue is:open assignee:rsdoiel",
+		"@me":      "is:issue is:open assignee:@me",
+		"":         "is:issue is:open",
+	} {
+		f := fakegh.New(t)
+		f.On(t, "project_item-list", `{"totalCount":0,"items":[]}`, "", 0)
+		if _, err := New("").ProjectIssues("org", 3, assignee); err != nil {
+			t.Fatal(err)
+		}
+		c := f.Calls(t)
+		if len(c) != 1 || c[0][len(c[0])-1] != query || c[0][len(c[0])-2] != "--query" {
+			t.Errorf("assignee %q: calls = %q, want query %q", assignee, c, query)
+		}
+	}
+}
+
+func TestProjectIssuesFailures(t *testing.T) {
+	t.Run("gh fails", func(t *testing.T) {
+		f := fakegh.New(t)
+		f.On(t, "project_item-list", "", "could not resolve to a ProjectV2", 1)
+		_, err := New("").ProjectIssues("org", 6, "")
+		if !errors.Is(err, ErrCommand) || !strings.Contains(err.Error(), "could not resolve") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("not JSON", func(t *testing.T) {
+		f := fakegh.New(t)
+		f.On(t, "project_item-list", "<html>", "", 0)
+		if _, err := New("").ProjectIssues("org", 6, ""); !errors.Is(err, ErrCommand) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("list cut short", func(t *testing.T) {
+		f := fakegh.New(t)
+		f.On(t, "project_item-list", `{"totalCount":1500,"items":[{"content":{"type":"Issue","number":1,"repository":"o/r","title":"t","body":""}}]}`, "", 0)
+		_, err := New("").ProjectIssues("org", 6, "")
+		if !errors.Is(err, ErrCommand) || !strings.Contains(err.Error(), "cut short") {
+			t.Fatalf("err = %v, want ErrCommand saying the list was cut short", err)
+		}
+	})
+}
+
+func TestProjectAccess(t *testing.T) {
+	header := func(scopes string) string {
+		return "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\nX-Oauth-Scopes: " + scopes + "\r\nX-Accepted-Oauth-Scopes: \r\n\r\n{\"login\":\"x\"}"
+	}
+	tests := []struct {
+		name, out string
+		write     bool
+		missing   bool
+	}{
+		{"project scope reads", header("gist, project, repo"), false, false},
+		{"project scope writes", header("gist, project, repo"), true, false},
+		{"read:project reads", header("read:project, repo"), false, false},
+		{"read:project cannot write", header("read:project, repo"), true, true},
+		{"no project scope", header("admin:public_key, gist, read:org, repo"), false, true},
+		{"no project scope, write", header("repo"), true, true},
+		{"empty scope list", header(""), false, true},
+		{"lower case header name", "HTTP/2.0 200 OK\r\nx-oauth-scopes: project\r\n\r\n{}", true, false},
+		{"scope names are whole words", header("not-project, myproject:read"), false, true},
+		// A fine-grained token or an app token has no X-OAuth-Scopes header: the
+		// scopes cannot be read, so nothing is claimed missing.
+		{"no scope header at all", "HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n\r\n{}", true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := fakegh.New(t)
+			f.On(t, "api_user", tt.out, "", 0)
+			err := New("").ProjectAccess(tt.write)
+			if tt.missing {
+				if !errors.Is(err, ErrMissingScope) {
+					t.Fatalf("err = %v, want ErrMissingScope", err)
+				}
+				if !strings.Contains(err.Error(), "gh auth refresh -s project") {
+					t.Errorf("message %q lacks the hint", err)
+				}
+			} else if err != nil {
+				t.Fatalf("err = %v, want nil", err)
+			}
+			want := []string{"api", "user", "--include"}
+			if c := f.Calls(t); len(c) != 1 || !reflect.DeepEqual(c[0], want) {
+				t.Errorf("calls = %q, want %q", c, want)
+			}
+		})
+	}
+	t.Run("gh api fails", func(t *testing.T) {
+		f := fakegh.New(t)
+		f.On(t, "api_user", "", "HTTP 502", 1)
+		if err := New("").ProjectAccess(false); !errors.Is(err, ErrCommand) {
+			t.Fatalf("err = %v, want ErrCommand", err)
+		}
+	})
+	t.Run("the token is never echoed", func(t *testing.T) {
+		f := fakegh.New(t)
+		f.On(t, "api_user", "HTTP/2.0 200 OK\r\nX-Oauth-Scopes: repo\r\nAuthorization: token SECRET-TOKEN\r\n\r\n{}", "", 0)
+		err := New("").ProjectAccess(false)
+		if err == nil || strings.Contains(err.Error(), "SECRET-TOKEN") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+}
+
+func TestProjectItemAdd(t *testing.T) {
+	f := fakegh.New(t)
+	if err := New("").ProjectItemAdd("org", 6, "https://github.com/o/r/issues/7"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"project", "item-add", "6", "--owner", "org", "--url", "https://github.com/o/r/issues/7"}
+	if c := f.Calls(t); len(c) != 1 || !reflect.DeepEqual(c[0], want) {
+		t.Errorf("calls = %q, want %q", c, want)
+	}
+	f.On(t, "project_item-add", "", "denied", 1)
+	if err := New("").ProjectItemAdd("org", 6, "u"); !errors.Is(err, ErrCommand) {
+		t.Errorf("err = %v, want ErrCommand", err)
 	}
 }

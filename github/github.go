@@ -32,6 +32,10 @@ var (
 	ErrNoRemote = errors.New("no origin remote")
 	// ErrCommand means a gh call failed.
 	ErrCommand = errors.New("gh command failed")
+	// ErrMissingScope means the gh token lacks the project scope a Project
+	// heading needs (exit 69). It is raised only when gh reports the token's
+	// scopes and they do not include it.
+	ErrMissingScope = errors.New("the gh token lacks the project scope (run: gh auth refresh -s project)")
 )
 
 /** Issue is a GitHub issue as gh reports it.
@@ -59,6 +63,20 @@ type Issue struct {
  */
 func (i Issue) Open() bool { return i.State == "OPEN" }
 
+/** ProjectIssue is an open issue listed by a GitHub Project, with the
+ * repository it belongs to: a project spans repositories, so the number alone
+ * does not name an issue.
+ *
+ * Fields:
+ *   Repo  (string) — "OWNER/REPO" of the issue.
+ *   Issue (Issue)  — number, title, body and state; the state is always OPEN, because
+ *                    the project is listed with the open-issue filter.
+ */
+type ProjectIssue struct {
+	Repo string
+	Issue
+}
+
 /** Client is what sync needs from GitHub. GH implements it with the gh tool. */
 type Client interface {
 	// Preflight checks that gh is installed and logged in.
@@ -69,8 +87,17 @@ type Client interface {
 	View(repo string, number int) (Issue, error)
 	// Close closes an issue, with a comment when it is not empty.
 	Close(repo string, number int, comment string) error
-	// Create makes an issue and returns its number.
-	Create(repo, title, body string) (int, error)
+	// Create makes an issue and returns its number and URL.
+	Create(repo, title, body string) (int, string, error)
+	// ProjectAccess checks the token's project scope: read access, or write
+	// access when write is true. It returns ErrMissingScope when gh reports
+	// the token's scopes and they lack it.
+	ProjectAccess(write bool) error
+	// ProjectIssues returns the open issues of project number of owner; a
+	// non-empty assignee ("@login" or "@me") limits them to that person.
+	ProjectIssues(owner string, number int, assignee string) ([]ProjectIssue, error)
+	// ProjectItemAdd adds an issue, by URL, to project number of owner.
+	ProjectItemAdd(owner string, number int, issueURL string) error
 }
 
 // listLimit is the most issues one list asks for. A reply of exactly that many
@@ -272,23 +299,166 @@ var issueURLRe = regexp.MustCompile(`/issues/(\d+)\s*$`)
  *   body  (string) — the issue body.
  *
  * Returns:
- *   int   — the new issue's number.
- *   error — ErrCommand when gh fails or its answer holds no issue number.
+ *   int    — the new issue's number.
+ *   string — the new issue's URL, which a project needs to add it.
+ *   error  — ErrCommand when gh fails or its answer holds no issue number.
  *
  * Example:
- *   n, err := c.Create("rsdoiel/todo", "A title", "Details.")
+ *   n, url, err := c.Create("rsdoiel/todo", "A title", "Details.")
  */
-func (g *GH) Create(repo, title, body string) (int, error) {
+func (g *GH) Create(repo, title, body string) (int, string, error) {
 	out, err := g.run(body, "issue", "create", "-R", repo, "--title", title, "--body-file", "-")
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
-	m := issueURLRe.FindStringSubmatch(strings.TrimSpace(out))
+	url := strings.TrimSpace(out)
+	m := issueURLRe.FindStringSubmatch(url)
 	if m == nil {
-		return 0, fmt.Errorf("%w: gh issue create: no issue number in %q", ErrCommand, firstLine(out))
+		return 0, "", fmt.Errorf("%w: gh issue create: no issue number in %q", ErrCommand, firstLine(out))
 	}
 	n, _ := strconv.Atoi(m[1])
-	return n, nil
+	return n, url, nil
+}
+
+/** ProjectAccess checks that the gh token can use GitHub Projects. gh reports
+ * the token's scopes in the X-OAuth-Scopes header of an API response, which is
+ * read here; the text of gh's messages is never matched. Reading a project
+ * needs the project or read:project scope, adding an item needs project. A
+ * token that has no such header (a fine-grained or app token) cannot be
+ * checked, so nothing is reported missing and a real refusal shows as a failed
+ * call later.
+ *
+ * Parameters:
+ *   write (bool) — true to require the scope that adds items.
+ *
+ * Returns:
+ *   error — nil, ErrMissingScope, or ErrCommand when the API call fails.
+ *
+ * Example:
+ *   if err := c.ProjectAccess(false); err != nil { return err }
+ */
+func (g *GH) ProjectAccess(write bool) error {
+	out, err := g.run("", "api", "user", "--include")
+	if err != nil {
+		return err
+	}
+	scopes, found := parseScopes(out)
+	if !found {
+		return nil
+	}
+	if scopes["project"] || (!write && scopes["read:project"]) {
+		return nil
+	}
+	if write && scopes["read:project"] {
+		return fmt.Errorf("%w (adding an item to a project needs project, not only read:project)", ErrMissingScope)
+	}
+	return ErrMissingScope
+}
+
+// parseScopes reads the X-OAuth-Scopes header from the head of an
+// "gh api --include" answer. found is false when there is no such header.
+func parseScopes(out string) (scopes map[string]bool, found bool) {
+	scopes = map[string]bool{}
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if line == "" {
+			break // the headers end at the first blank line
+		}
+		name, value, ok := strings.Cut(line, ":")
+		if !ok || !strings.EqualFold(strings.TrimSpace(name), "x-oauth-scopes") {
+			continue
+		}
+		found = true
+		for _, sc := range strings.Split(value, ",") {
+			if sc = strings.TrimSpace(sc); sc != "" {
+				scopes[sc] = true
+			}
+		}
+	}
+	return scopes, found
+}
+
+type projectList struct {
+	TotalCount int `json:"totalCount"`
+	Items      []struct {
+		Content struct {
+			Type       string `json:"type"`
+			Number     int    `json:"number"`
+			Repository string `json:"repository"`
+			Title      string `json:"title"`
+			Body       string `json:"body"`
+		} `json:"content"`
+	} `json:"items"`
+}
+
+/** ProjectIssues lists the open issues of a GitHub Project. The query
+ * "is:issue is:open" does the choosing, because a project item carries no
+ * open or closed state; items that are not issues (pull requests, draft items)
+ * are dropped whatever the query returned. A list that the project says is
+ * longer than what came back is an error, never a partial answer.
+ *
+ * Parameters:
+ *   owner    (string) — the user or organization that owns the project.
+ *   number   (int)    — the project number.
+ *   assignee (string) — "@login" or "@me" to limit to one person; empty for everyone.
+ *
+ * Returns:
+ *   []ProjectIssue — the issues, with their repositories, in the project's order.
+ *   error          — ErrCommand when gh fails, answers with something unreadable, or the list was cut short.
+ *
+ * Example:
+ *   issues, err := c.ProjectIssues("caltechlibrary", 6, "@rsdoiel")
+ */
+func (g *GH) ProjectIssues(owner string, number int, assignee string) ([]ProjectIssue, error) {
+	query := "is:issue is:open"
+	if assignee != "" {
+		who := strings.TrimPrefix(assignee, "@")
+		if who == "me" {
+			who = "@me" // gh's own spelling for the logged-in user
+		}
+		query += " assignee:" + who
+	}
+	out, err := g.run("", "project", "item-list", strconv.Itoa(number), "--owner", owner,
+		"--format", "json", "--limit", strconv.Itoa(listLimit), "--query", query)
+	if err != nil {
+		return nil, err
+	}
+	var list projectList
+	if err := decode(out, &list, "project item-list"); err != nil {
+		return nil, err
+	}
+	if list.TotalCount > len(list.Items) {
+		return nil, fmt.Errorf("%w: gh project item-list: project %s/%d has %d matching items and %d came back; the list was cut short",
+			ErrCommand, owner, number, list.TotalCount, len(list.Items))
+	}
+	var issues []ProjectIssue
+	for _, it := range list.Items {
+		c := it.Content
+		if c.Type != "Issue" || c.Number == 0 || c.Repository == "" {
+			continue
+		}
+		issues = append(issues, ProjectIssue{Repo: c.Repository,
+			Issue: Issue{Number: c.Number, Title: c.Title, Body: c.Body, State: "OPEN"}})
+	}
+	return issues, nil
+}
+
+/** ProjectItemAdd adds an issue to a GitHub Project.
+ *
+ * Parameters:
+ *   owner    (string) — the user or organization that owns the project.
+ *   number   (int)    — the project number.
+ *   issueURL (string) — the issue's URL, as gh issue create prints it.
+ *
+ * Returns:
+ *   error — ErrCommand when gh fails.
+ *
+ * Example:
+ *   err := c.ProjectItemAdd("caltechlibrary", 6, "https://github.com/caltechlibrary/x/issues/7")
+ */
+func (g *GH) ProjectItemAdd(owner string, number int, issueURL string) error {
+	_, err := g.run("", "project", "item-add", strconv.Itoa(number), "--owner", owner, "--url", issueURL)
+	return err
 }
 
 var (

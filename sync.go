@@ -284,7 +284,7 @@ func (s *Syncer) syncSection(sec *Section, repo string, save func() error) error
 		if eff == "" {
 			eff = repo
 		}
-		n, err := s.Client.Create(eff, it.Title, strings.Join(it.Body, "\n"))
+		n, _, err := s.Client.Create(eff, it.Title, strings.Join(it.Body, "\n"))
 		if err != nil {
 			s.fail(err)
 			continue

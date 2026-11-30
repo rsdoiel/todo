@@ -112,6 +112,7 @@ func TestGitHubErrorsClassify(t *testing.T) {
 		{github.ErrNotInstalled, classUnavailable},
 		{github.ErrNotAuthenticated, classUnavailable},
 		{github.ErrUnreachable, classUnavailable},
+		{fmt.Errorf("sync: %w", github.ErrMissingScope), classUnavailable},
 		{fmt.Errorf("%w: gh issue list: boom", github.ErrCommand), classIO},
 		{fmt.Errorf("sync: %w", github.ErrNoRemote), classNoInput},
 	}
