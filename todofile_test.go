@@ -358,3 +358,52 @@ func TestSetTitleBodyBlankBodyLinesCarryNoTrailingSpace(t *testing.T) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
 }
+
+func TestAddSectionAppendsAGitHubHeadingAtTheEnd(t *testing.T) {
+	tests := []struct {
+		name, src, want string
+	}{
+		{"empty", "", "## GitHub\n"},
+		{"ends with a newline", "# Notes\n\n- [ ] a\n", "# Notes\n\n- [ ] a\n\n## GitHub\n"},
+		{"no final newline", "# Notes\n- [ ] a", "# Notes\n- [ ] a\n\n## GitHub\n"},
+		{"already ends with a blank line", "- [ ] a\n\n", "- [ ] a\n\n## GitHub\n"},
+		{"several blank lines", "- [ ] a\n\n\n\n", "- [ ] a\n\n\n\n## GitHub\n"},
+		{"CRLF", "- [ ] a\r\n", "- [ ] a\r\n\r\n## GitHub\r\n"},
+		{"after a heading with no items", "## Notes\n", "## Notes\n\n## GitHub\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := mustParse(t, tt.src)
+			s := d.AddSection("GitHub")
+			if got := string(d.Bytes()); got != tt.want {
+				t.Errorf("got %q\nwant %q", got, tt.want)
+			}
+			if s.Heading != "GitHub" || s.Source.Kind != SourceGitHub || s.Source.Repo != "" {
+				t.Errorf("section = %+v", s)
+			}
+			secs := d.Sections()
+			if secs[len(secs)-1] != s {
+				t.Errorf("the new section is not the last of Sections()")
+			}
+			again := mustParse(t, string(d.Bytes()))
+			if a := again.Sections(); a[len(a)-1].Source.Kind != SourceGitHub {
+				t.Errorf("re-parse does not see a GitHub heading")
+			}
+		})
+	}
+}
+
+func TestAddSectionThenAppendMakesAnOrdinarySection(t *testing.T) {
+	d := mustParse(t, "# Notes\n\n- [ ] a local note\n")
+	s := d.AddSection("GitHub")
+	s.Append(Ref{Number: 1}, "One", []string{"body"})
+	s.Append(Ref{Number: 2}, "Two", nil)
+	want := "# Notes\n\n- [ ] a local note\n\n## GitHub\n\n- [ ] issue #1 One\n      body\n- [ ] issue #2 Two\n"
+	if got := string(d.Bytes()); got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+	again := mustParse(t, string(d.Bytes())).Sections()
+	if len(again) != 2 || len(again[1].Items) != 2 {
+		t.Fatalf("re-parse: %d sections, want the preamble and GitHub with two items", len(again))
+	}
+}

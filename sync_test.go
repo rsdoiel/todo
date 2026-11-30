@@ -686,3 +686,138 @@ func TestSplitCommandLine(t *testing.T) {
 		t.Error("an unterminated quote must be an error")
 	}
 }
+
+// gitRepo makes the project directory a git repository with this origin.
+func (e *env) gitRepo(origin string) {
+	e.t.Helper()
+	for _, a := range [][]string{{"init", "-q"}, {"remote", "add", "origin", origin}} {
+		cmd := exec.Command("git", a...)
+		cmd.Dir = e.dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			e.t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+}
+
+func TestSyncAddsTheGitHubHeadingWhenTheFileHasNone(t *testing.T) {
+	e := setup(t, "# Notes\n\n- [ ] a local note\n")
+	e.gitRepo("git@github.com:a/b.git")
+	e.list(open(2, "Two", "body"), open(1, "One", ""))
+	sum, err := e.sync("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "# Notes\n\n- [ ] a local note\n\n## GitHub\n\n- [ ] issue #1 One\n- [ ] issue #2 Two\n      body\n"
+	e.expectFile(want)
+	if sum.Added != 2 {
+		t.Errorf("summary = %+v", sum)
+	}
+	if c := e.issueCalls(); len(c) != 1 || c[0] != listCall {
+		t.Errorf("calls = %q", c)
+	}
+	// The next sync finds the heading and has nothing to do.
+	e.list(open(2, "Two", "body"), open(1, "One", ""))
+	sum, err = e.sync("")
+	if err != nil || sum != (Summary{}) {
+		t.Errorf("second sync = %+v, %v", sum, err)
+	}
+	e.expectFile(want)
+}
+
+func TestSyncAddsTheHeadingToAnEmptyFileAndToOneWithOnlyAProjectHeading(t *testing.T) {
+	t.Run("empty file", func(t *testing.T) {
+		e := setup(t, "\n")
+		e.gitRepo("https://github.com/a/b")
+		e.list(open(1, "One", ""))
+		if _, err := e.sync(""); err != nil {
+			t.Fatal(err)
+		}
+		e.expectFile("\n## GitHub\n\n- [ ] issue #1 One\n")
+	})
+	t.Run("only a Project heading", func(t *testing.T) {
+		e := setup(t, "## Project org #6\n- [ ] issue a/b#1 x\n")
+		e.gitRepo("git@github.com:a/b.git")
+		e.list(open(3, "Three", ""))
+		if _, err := e.sync(""); err != nil {
+			t.Fatal(err)
+		}
+		e.expectFile("## Project org #6\n- [ ] issue a/b#1 x\n\n## GitHub\n\n- [ ] issue #3 Three\n")
+		if !strings.Contains(e.errb.String(), "Project") {
+			t.Errorf("the Project warning is still due: %q", e.errb.String())
+		}
+	})
+}
+
+func TestSyncLeavesTheFileAloneWhenThereIsNothingToAdd(t *testing.T) {
+	const src = "# Notes\n\n- [ ] a local note\n"
+	t.Run("no open issues", func(t *testing.T) {
+		e := setup(t, src)
+		e.gitRepo("git@github.com:a/b.git")
+		e.list()
+		sum, err := e.sync("")
+		if err != nil || sum != (Summary{}) {
+			t.Fatalf("sum %+v, err %v", sum, err)
+		}
+		e.expectFile(src)
+	})
+	t.Run("not a git repository", func(t *testing.T) {
+		e := setup(t, src)
+		sum, err := e.sync("")
+		if err != nil || sum != (Summary{}) {
+			t.Fatalf("sum %+v, err %v", sum, err)
+		}
+		e.expectFile(src)
+		if c := e.issueCalls(); len(c) != 0 {
+			t.Errorf("issue calls = %q", c)
+		}
+	})
+	t.Run("a git repository with no origin", func(t *testing.T) {
+		e := setup(t, src)
+		cmd := exec.Command("git", "init", "-q")
+		cmd.Dir = e.dir
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.sync(""); err != nil {
+			t.Fatal(err)
+		}
+		e.expectFile(src)
+		if c := e.issueCalls(); len(c) != 0 {
+			t.Errorf("issue calls = %q", c)
+		}
+	})
+	t.Run("origin is not on github.com", func(t *testing.T) {
+		e := setup(t, src)
+		e.gitRepo("git@gitlab.com:a/b.git")
+		if _, err := e.sync(""); err != nil {
+			t.Fatal(err)
+		}
+		e.expectFile(src)
+		if c := e.issueCalls(); len(c) != 0 {
+			t.Errorf("issue calls = %q", c)
+		}
+	})
+}
+
+func TestSyncFailedListWhileAddingTheHeadingIsAFailureAndChangesNothing(t *testing.T) {
+	const src = "# Notes\n"
+	e := setup(t, src)
+	e.gitRepo("git@github.com:a/b.git")
+	e.gh.On(t, "issue_list", "", "HTTP 502", 1)
+	sum, err := e.sync("")
+	if !errors.Is(err, github.ErrCommand) || sum.Failed != 1 {
+		t.Fatalf("sum %+v, err %v", sum, err)
+	}
+	e.expectFile(src)
+}
+
+func TestSyncAGitHubHeadingInTheFileMeansNoOriginLookup(t *testing.T) {
+	// The heading names its repository, so a directory that is not a git
+	// repository is fine and the heading is not added a second time.
+	e := setup(t, "## GitHub a/b\n")
+	e.list()
+	if _, err := e.sync(""); err != nil {
+		t.Fatal(err)
+	}
+	e.expectFile("## GitHub a/b\n")
+}

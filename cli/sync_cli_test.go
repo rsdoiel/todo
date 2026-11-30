@@ -117,6 +117,25 @@ func TestSyncThroughTheCLI(t *testing.T) {
 			t.Errorf("calls = %q", c)
 		}
 	})
+	t.Run("0: a file with no GitHub heading gets one from the origin repository", func(t *testing.T) {
+		p := newProject(t, "# Notes\n\n- [ ] a note\n")
+		for _, a := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "git@github.com:a/b.git"}} {
+			if out, err := exec.Command("git", a...).CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", a, err, out)
+			}
+		}
+		p.gh.On(t, "issue_list", `[{"number":5,"title":"Five","body":"","state":"OPEN"}]`, "", 0)
+		code, out, errOut := p.run("", "sync")
+		if code != 0 || errOut != "" {
+			t.Fatalf("exit = %d, stderr %q", code, errOut)
+		}
+		if want := "# Notes\n\n- [ ] a note\n\n## GitHub\n\n- [ ] issue #5 Five\n"; p.todo() != want {
+			t.Errorf("TODO.md = %q, want %q", p.todo(), want)
+		}
+		if !strings.Contains(out, "1 added") {
+			t.Errorf("stdout = %q", out)
+		}
+	})
 	t.Run("65: malformed heading", func(t *testing.T) {
 		const src = "## GitHub nonsense words\n"
 		p := newProject(t, src)

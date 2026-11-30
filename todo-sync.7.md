@@ -38,6 +38,11 @@ local notes and are never changed. "## Project" headings are skipped with a
 warning in v0.0.1. Only open issues are added; labels and comments are not
 synchronized.
 
+If TODO.md has no "## GitHub" heading, the directory is a git repository whose
+origin is on github.com, and that repository has open issues, a plain
+"## GitHub" heading is added at the end of the file with the issues under it.
+Anywhere else nothing is added.
+
 gh is checked before TODO.md is read, so a missing or logged out gh leaves the
 file as it was.
 

@@ -55,8 +55,8 @@ type Syncer struct {
 	Out    io.Writer
 	Err    io.Writer
 
-	// OriginRepo reads OWNER/REPO from the origin remote; github.OriginRepo when nil.
-	OriginRepo func(dir string) (string, error)
+	// Origin reads the host and OWNER/REPO of the origin remote; github.Origin when nil.
+	Origin func(dir string) (host, repo string, err error)
 
 	reader   *bufio.Reader
 	sum      Summary
@@ -92,8 +92,8 @@ func (s *Syncer) Run() (Summary, error) {
 	if s.Err == nil {
 		s.Err = io.Discard
 	}
-	if s.OriginRepo == nil {
-		s.OriginRepo = github.OriginRepo
+	if s.Origin == nil {
+		s.Origin = github.Origin
 	}
 	s.reader = bufio.NewReader(s.In)
 	s.sum, s.failures = Summary{}, nil
@@ -145,6 +145,10 @@ func (s *Syncer) Run() (Summary, error) {
 		}
 	}
 
+	if !hasGitHubSection(doc) {
+		s.addGitHubSection(doc)
+	}
+
 	changed := string(doc.Bytes()) != string(original)
 	if creating && s.sum.Added == 0 {
 		changed = false
@@ -192,7 +196,7 @@ func (s *Syncer) resolve(doc *Doc) (map[*Section]string, error) {
 		if repo == "" {
 			if origin == "" {
 				var err error
-				if origin, err = s.OriginRepo(s.Dir); err != nil {
+				if _, origin, err = s.Origin(s.Dir); err != nil {
 					return nil, err
 				}
 			}
@@ -264,17 +268,7 @@ func (s *Syncer) syncSection(sec *Section, repo string, save func() error) error
 		}
 	}
 
-	var add []github.Issue
-	for _, is := range issues {
-		if !have[is.Number] {
-			add = append(add, is)
-		}
-	}
-	sort.Slice(add, func(i, j int) bool { return add[i].Number < add[j].Number })
-	for _, is := range add {
-		sec.Append(Ref{Number: is.Number}, is.Title, FormatBody(is.Body))
-		s.sum.Added++
-	}
+	s.addIssues(sec, issues, have)
 
 	for _, c := range closes {
 		comment := s.askComment(c.issue)
@@ -305,6 +299,51 @@ func (s *Syncer) syncSection(sec *Section, repo string, save func() error) error
 		}
 	}
 	return nil
+}
+
+// addIssues appends the open issues that have no item, in number order.
+func (s *Syncer) addIssues(sec *Section, issues []github.Issue, have map[int]bool) {
+	var add []github.Issue
+	for _, is := range issues {
+		if !have[is.Number] {
+			add = append(add, is)
+		}
+	}
+	sort.Slice(add, func(i, j int) bool { return add[i].Number < add[j].Number })
+	for _, is := range add {
+		sec.Append(Ref{Number: is.Number}, is.Title, FormatBody(is.Body))
+		s.sum.Added++
+	}
+}
+
+func hasGitHubSection(doc *Doc) bool {
+	for _, sec := range doc.Sections() {
+		if sec.Source.Kind == SourceGitHub {
+			return true
+		}
+	}
+	return false
+}
+
+// addGitHubSection handles a file with no GitHub heading. When the directory
+// is a git repository whose origin is on github.com and the repository has open
+// issues, it adds a plain "## GitHub" heading at the end of the file and the
+// issues under it. Anywhere else it does nothing and says nothing: the file
+// is a plain list that was never meant for GitHub.
+func (s *Syncer) addGitHubSection(doc *Doc) {
+	host, repo, err := s.Origin(s.Dir)
+	if err != nil || !strings.EqualFold(host, "github.com") {
+		return
+	}
+	issues, err := s.Client.ListOpen(repo)
+	if err != nil {
+		s.fail(err)
+		return
+	}
+	if len(issues) == 0 {
+		return
+	}
+	s.addIssues(doc.AddSection("GitHub"), issues, nil)
 }
 
 // askComment shows the issue and asks whether to add a closing comment,

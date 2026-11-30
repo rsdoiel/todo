@@ -266,3 +266,44 @@ func TestOriginRepo(t *testing.T) {
 		}
 	})
 }
+
+func TestParseRemoteGivesTheHost(t *testing.T) {
+	tests := []struct{ url, host, repo string }{
+		{"git@github.com:rsdoiel/todo.git", "github.com", "rsdoiel/todo"},
+		{"https://github.com/rsdoiel/todo", "github.com", "rsdoiel/todo"},
+		{"ssh://git@github.com:22/rsdoiel/todo.git", "github.com", "rsdoiel/todo"},
+		{"https://user:pw@GitHub.com/rsdoiel/todo.git", "github.com", "rsdoiel/todo"},
+		{"git@gitlab.com:a/b.git", "gitlab.com", "a/b"},
+		{"https://git.example.org/a/b", "git.example.org", "a/b"},
+	}
+	for _, tt := range tests {
+		host, repo, err := ParseRemote(tt.url)
+		if err != nil || host != tt.host || repo != tt.repo {
+			t.Errorf("ParseRemote(%q) = %q, %q, %v; want %q, %q", tt.url, host, repo, err, tt.host, tt.repo)
+		}
+	}
+	if _, _, err := ParseRemote("nonsense"); !errors.Is(err, ErrNoRemote) {
+		t.Errorf("err = %v, want ErrNoRemote", err)
+	}
+}
+
+func TestOriginGivesHostAndRepo(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	dir := t.TempDir()
+	for _, a := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "git@gitlab.com:a/b.git"}} {
+		cmd := exec.Command("git", a...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+	host, repo, err := Origin(dir)
+	if err != nil || host != "gitlab.com" || repo != "a/b" {
+		t.Errorf("Origin = %q, %q, %v", host, repo, err)
+	}
+	if _, _, err := Origin(t.TempDir()); !errors.Is(err, ErrNoRemote) {
+		t.Errorf("err = %v, want ErrNoRemote outside a repository", err)
+	}
+}

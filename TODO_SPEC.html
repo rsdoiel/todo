@@ -117,8 +117,18 @@ never added.</li>
 repository has open issues, <code>todo sync</code> creates it, as a
 <code># TODO</code> title and a plain <code>## GitHub</code> heading
 with the issues under it. If it does not exist and there are no open
-issues, nothing is created and the exit status is 66. For each
-<code>GitHub</code> and <code>Project</code> heading, in file order:</p>
+issues, nothing is created and the exit status is 66.</p>
+<p>If <code>TODO.md</code> exists but has no <code>## GitHub</code>
+heading, and the directory is in a git repository whose
+<code>origin</code> remote is on github.com, and that repository has
+open issues, <code>todo sync</code> adds a plain <code>## GitHub</code>
+heading at the end of the file, set off by a blank line, and the open
+issues under it. Anywhere else (not a git repository, no
+<code>origin</code>, an <code>origin</code> on another host, no open
+issues) it does nothing and says nothing: the file is a plain list. A
+file that has a <code>## GitHub</code> heading, whatever repository it
+names, never gets a second one. For each <code>GitHub</code> and
+<code>Project</code> heading, in file order:</p>
 <ol type="1">
 <li><strong>Fetch.</strong> Retrieve the open issues for the heading
 with <code>gh</code>.</li>

@@ -415,6 +415,38 @@ func (d *Doc) Bytes() []byte {
  */
 func (d *Doc) Sections() []*Section { return d.sections }
 
+/** AddSection appends a second level heading at the end of the file, set off
+ * by a blank line, and returns its empty Section.
+ *
+ * Parameters:
+ *   heading (string) — the heading text without "## ", such as "GitHub".
+ *
+ * Returns:
+ *   *Section — the new last Section; nil if the heading does not parse.
+ *
+ * Example:
+ *   s := d.AddSection("GitHub")
+ *   s.Append(todo.Ref{Number: 1}, "First", nil)
+ */
+func (d *Doc) AddSection(heading string) *Section {
+	src, err := parseHeading(heading, 0)
+	if err != nil {
+		return nil
+	}
+	if n := len(d.segs); n > 0 {
+		last := d.segs[n-1]
+		terminate(last, d.eol)
+		if !isBlank(last.lines[len(last.lines)-1]) {
+			d.segs = append(d.segs, &segment{lines: []string{d.eol}})
+		}
+	}
+	sec := &Section{Heading: heading, Source: src, doc: d}
+	sec.seg = &segment{lines: []string{"## " + heading + d.eol}, sec: sec}
+	d.segs = append(d.segs, sec.seg)
+	d.sections = append(d.sections, sec)
+	return sec
+}
+
 func (d *Doc) indexOf(s *segment) int {
 	for i, x := range d.segs {
 		if x == s {

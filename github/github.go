@@ -292,12 +292,40 @@ func (g *GH) Create(repo, title, body string) (int, error) {
 }
 
 var (
-	scpRemoteRe = regexp.MustCompile(`^[^@/\s]+@[^:/\s]+:([^/\s]+)/([^/\s]+?)(?:\.git)?/?$`)
-	urlRemoteRe = regexp.MustCompile(`^[a-z+]+://(?:[^@/\s]+@)?[^/\s]+/([^/\s]+)/([^/\s]+?)(?:\.git)?/?$`)
+	scpRemoteRe = regexp.MustCompile(`^[^@/\s]+@([^:/\s]+):([^/\s]+)/([^/\s]+?)(?:\.git)?/?$`)
+	urlRemoteRe = regexp.MustCompile(`^[a-z+]+://(?:[^@/\s]+@)?([^/\s]+)/([^/\s]+)/([^/\s]+?)(?:\.git)?/?$`)
 )
 
-/** RepoFromRemote turns a git remote URL into "OWNER/REPO". It reads the scp
- * form (git@github.com:OWNER/REPO.git) and the ssh:// and https:// forms.
+/** ParseRemote turns a git remote URL into its host and "OWNER/REPO". It reads
+ * the scp form (git@github.com:OWNER/REPO.git) and the ssh:// and https://
+ * forms. The host is lower case and has no port.
+ *
+ * Parameters:
+ *   url (string) — a git remote URL.
+ *
+ * Returns:
+ *   string — the host, such as "github.com".
+ *   string — "OWNER/REPO".
+ *   error  — ErrNoRemote when the URL does not name an owner and a repository.
+ *
+ * Example:
+ *   host, repo, err := github.ParseRemote("git@github.com:rsdoiel/todo.git")
+ */
+func ParseRemote(url string) (host, repo string, err error) {
+	url = strings.TrimSpace(url)
+	for _, re := range []*regexp.Regexp{scpRemoteRe, urlRemoteRe} {
+		if m := re.FindStringSubmatch(url); m != nil {
+			host = strings.ToLower(m[1])
+			if i := strings.IndexByte(host, ':'); i >= 0 {
+				host = host[:i]
+			}
+			return host, m[2] + "/" + m[3], nil
+		}
+	}
+	return "", "", fmt.Errorf("%w: cannot read OWNER/REPO from %q", ErrNoRemote, url)
+}
+
+/** RepoFromRemote turns a git remote URL into "OWNER/REPO", whatever the host.
  *
  * Parameters:
  *   url (string) — a git remote URL.
@@ -310,13 +338,34 @@ var (
  *   repo, err := github.RepoFromRemote("git@github.com:rsdoiel/todo.git")
  */
 func RepoFromRemote(url string) (string, error) {
-	url = strings.TrimSpace(url)
-	for _, re := range []*regexp.Regexp{scpRemoteRe, urlRemoteRe} {
-		if m := re.FindStringSubmatch(url); m != nil {
-			return m[1] + "/" + m[2], nil
-		}
+	_, repo, err := ParseRemote(url)
+	return repo, err
+}
+
+/** Origin returns the host and "OWNER/REPO" of the origin remote of the git
+ * repository in dir.
+ *
+ * Parameters:
+ *   dir (string) — a directory in the git repository; empty for the current one.
+ *
+ * Returns:
+ *   string — the host.
+ *   string — "OWNER/REPO".
+ *   error  — ErrNoRemote when dir is not a git repository, has no origin
+ *            remote, or the remote is not a URL of a known form.
+ *
+ * Example:
+ *   host, repo, err := github.Origin(".")
+ */
+func Origin(dir string) (host, repo string, err error) {
+	cmd := exec.Command("git", "remote", "get-url", "origin")
+	cmd.Dir = dir
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
+	if err := cmd.Run(); err != nil {
+		return "", "", fmt.Errorf("%w: the git repository has no origin remote, so a plain \"## GitHub\" heading names nothing", ErrNoRemote)
 	}
-	return "", fmt.Errorf("%w: cannot read OWNER/REPO from %q", ErrNoRemote, url)
+	return ParseRemote(stdout.String())
 }
 
 /** OriginRepo returns "OWNER/REPO" for the origin remote of the git repository
@@ -334,12 +383,6 @@ func RepoFromRemote(url string) (string, error) {
  *   repo, err := github.OriginRepo(".")
  */
 func OriginRepo(dir string) (string, error) {
-	cmd := exec.Command("git", "remote", "get-url", "origin")
-	cmd.Dir = dir
-	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("%w: the git repository has no origin remote, so a plain \"## GitHub\" heading names nothing", ErrNoRemote)
-	}
-	return RepoFromRemote(stdout.String())
+	_, repo, err := Origin(dir)
+	return repo, err
 }

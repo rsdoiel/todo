@@ -67,7 +67,9 @@ Items under any other heading, or before the first heading, are local. Local ite
 
 ## Synchronization (`todo sync`)
 
-`todo sync` runs in the directory that holds `TODO.md`. If `TODO.md` does not exist and the repository has open issues, `todo sync` creates it, as a `# TODO` title and a plain `## GitHub` heading with the issues under it. If it does not exist and there are no open issues, nothing is created and the exit status is 66. For each `GitHub` and `Project` heading, in file order:
+`todo sync` runs in the directory that holds `TODO.md`. If `TODO.md` does not exist and the repository has open issues, `todo sync` creates it, as a `# TODO` title and a plain `## GitHub` heading with the issues under it. If it does not exist and there are no open issues, nothing is created and the exit status is 66.
+
+If `TODO.md` exists but has no `## GitHub` heading, and the directory is in a git repository whose `origin` remote is on github.com, and that repository has open issues, `todo sync` adds a plain `## GitHub` heading at the end of the file, set off by a blank line, and the open issues under it. Anywhere else (not a git repository, no `origin`, an `origin` on another host, no open issues) it does nothing and says nothing: the file is a plain list. A file that has a `## GitHub` heading, whatever repository it names, never gets a second one. For each `GitHub` and `Project` heading, in file order:
 
 1. **Fetch.** Retrieve the open issues for the heading with `gh`.
 2. **Add.** An open issue with no item under the heading is added as an unchecked item, with the issue title and body.
