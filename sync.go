@@ -320,11 +320,7 @@ func (s *Syncer) syncSection(sec *Section, repo string, save func() error) error
 			eff = repo
 		}
 		if it.Ref.New {
-			// An issue under a GitHub heading is created below. Creating under
-			// a Project heading has its own step.
-			if !isProject {
-				creates = append(creates, it)
-			}
+			creates = append(creates, it)
 			continue
 		}
 		have[key(eff, it.Ref.Number)] = true
@@ -375,7 +371,7 @@ func (s *Syncer) syncSection(sec *Section, repo string, save func() error) error
 		if eff == "" {
 			eff = repo
 		}
-		n, _, err := s.Client.Create(eff, it.Title, strings.Join(it.Body, "\n"))
+		n, url, err := s.Client.Create(eff, it.Title, strings.Join(it.Body, "\n"))
 		if err != nil {
 			s.fail(err)
 			continue
@@ -387,6 +383,14 @@ func (s *Syncer) syncSection(sec *Section, repo string, save func() error) error
 		if err := save(); err != nil {
 			s.report()
 			return err
+		}
+		if isProject {
+			// A failed add leaves a real issue with its number in the file; the
+			// next sync treats the item like any other and does not add it again.
+			src := sec.Source
+			if err := s.Client.ProjectItemAdd(src.Owner, src.Number, url); err != nil {
+				s.fail(fmt.Errorf("issue %s#%d was created but not added to project %s/%d: %w", eff, n, src.Owner, src.Number, err))
+			}
 		}
 	}
 	return nil

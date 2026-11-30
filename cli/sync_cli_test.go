@@ -159,6 +159,31 @@ func TestSyncThroughTheCLI(t *testing.T) {
 			t.Errorf("TODO.md changed")
 		}
 	})
+	t.Run("0: creating an issue under a Project heading adds it to the project", func(t *testing.T) {
+		p := newProject(t, "## Project org/6\n- [ ] issue o/r#? A new thing\n")
+		p.gh.On(t, "project_item-list", `{"totalCount":0,"items":[]}`, "", 0)
+		p.gh.On(t, "issue_create", "https://github.com/o/r/issues/7\n", "", 0)
+		code, out, errOut := p.run("", "sync")
+		if code != 0 || errOut != "" {
+			t.Fatalf("exit = %d, stderr %q", code, errOut)
+		}
+		if p.todo() != "## Project org/6\n- [ ] issue o/r#7 A new thing\n" || !strings.Contains(out, "1 created") {
+			t.Errorf("TODO.md = %q, stdout %q", p.todo(), out)
+		}
+	})
+	t.Run("74: the issue is created but cannot be added to the project", func(t *testing.T) {
+		p := newProject(t, "## Project org/6\n- [ ] issue o/r#? A new thing\n")
+		p.gh.On(t, "project_item-list", `{"totalCount":0,"items":[]}`, "", 0)
+		p.gh.On(t, "issue_create", "https://github.com/o/r/issues/7\n", "", 0)
+		p.gh.On(t, "project_item-add", "", "HTTP 403", 1)
+		code, out, errOut := p.run("", "sync")
+		if code != 74 || !strings.Contains(errOut, "o/r#7 was created but not added to project org/6") || strings.Count(errOut, "\n") != 1 {
+			t.Fatalf("exit = %d, stderr %q", code, errOut)
+		}
+		if p.todo() != "## Project org/6\n- [ ] issue o/r#7 A new thing\n" || !strings.Contains(out, "1 created") || !strings.Contains(out, "1 failed") {
+			t.Errorf("TODO.md = %q, stdout %q", p.todo(), out)
+		}
+	})
 	t.Run("65: malformed heading", func(t *testing.T) {
 		const src = "## GitHub nonsense words\n"
 		p := newProject(t, src)

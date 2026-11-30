@@ -955,6 +955,7 @@ func TestSyncCreatingUnderAProjectNeedsTheWriteScope(t *testing.T) {
 	t.Run("project is enough", func(t *testing.T) {
 		e := setup(t, src)
 		e.projectList("project_item-list")
+		e.gh.On(t, "issue_create", "https://github.com/o/r/issues/7\n", "", 0)
 		e.gh.On(t, "api_user", scopes("project, repo"), "", 0)
 		if _, err := e.sync(""); err != nil {
 			t.Fatal(err)
@@ -1175,4 +1176,160 @@ func TestSyncProjectDraftItemsAndPullRequestsAreNeverAdded(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.expectFile("## Project org/6\n\n- [ ] issue o/r#6 an issue\n")
+}
+
+func TestSyncCreatesAnIssueUnderAProjectAndAddsItToTheProject(t *testing.T) {
+	e := setup(t, "## Project org/6\n\n- [ ] issue o/r#? Describe the problem\n      Details of the problem.\n      - [ ] a local sub item\n")
+	e.projectList("project_item-list")
+	e.gh.On(t, "issue_create", "https://github.com/o/r/issues/7\n", "", 0)
+	sum, err := e.sync("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.expectFile("## Project org/6\n\n- [ ] issue o/r#7 Describe the problem\n      Details of the problem.\n      - [ ] a local sub item\n")
+	if sum.Created != 1 || sum.Added != 0 || sum.Failed != 0 {
+		t.Errorf("summary = %+v", sum)
+	}
+	var calls []string
+	for _, c := range e.otherCalls() {
+		if strings.HasPrefix(c, "project") || strings.HasPrefix(c, "issue") {
+			calls = append(calls, c)
+		}
+	}
+	want := []string{
+		projectCall,
+		"issue create -R o/r --title Describe the problem --body-file -",
+		"project item-add 6 --owner org --url https://github.com/o/r/issues/7",
+	}
+	if strings.Join(calls, "\n") != strings.Join(want, "\n") {
+		t.Errorf("calls =\n%s\nwant\n%s", strings.Join(calls, "\n"), strings.Join(want, "\n"))
+	}
+	// The next sync sees an ordinary item: the project now lists it, and
+	// nothing is created or added again.
+	e.projectList("project_item-list", pi{"o/r", 7, "Describe the problem", "Details of the problem."})
+	sum, err = e.sync("")
+	if err != nil || sum != (Summary{}) {
+		t.Errorf("second sync = %+v, %v", sum, err)
+	}
+}
+
+func TestSyncProjectCreateSavesTheNumberBeforeAddingToTheProject(t *testing.T) {
+	e := setup(t, "## Project org/6\n- [ ] issue o/r#? one\n")
+	e.projectList("project_item-list")
+	e.gh.On(t, "issue_create", "https://github.com/o/r/issues/7\n", "", 0)
+	if _, err := e.sync(""); err != nil {
+		t.Fatal(err)
+	}
+	calls := e.gh.Calls(t)
+	for i, c := range calls {
+		if c[0] == "project" && c[1] == "item-add" {
+			if got := e.gh.TodoAt(t, i); !strings.Contains(got, "issue o/r#7 one") {
+				t.Errorf("TODO.md when the add started:\n%s", got)
+			}
+			return
+		}
+	}
+	t.Fatal("no project item-add call")
+}
+
+func TestSyncProjectCreateWhoseAddFailsKeepsTheNumberAndDoesNotRetry(t *testing.T) {
+	e := setup(t, "## Project org/6\n- [ ] issue o/r#? one\n")
+	e.projectList("project_item-list")
+	e.gh.On(t, "issue_create", "https://github.com/o/r/issues/7\n", "", 0)
+	e.gh.On(t, "project_item-add", "", "HTTP 502", 1)
+	sum, err := e.sync("")
+	if !errors.Is(err, github.ErrCommand) {
+		t.Fatalf("err = %v, want ErrCommand", err)
+	}
+	for _, s := range []string{"o/r#7", "created", "org/6"} {
+		if !strings.Contains(err.Error(), s) {
+			t.Errorf("error %q lacks %q", err, s)
+		}
+	}
+	e.expectFile("## Project org/6\n- [ ] issue o/r#7 one\n")
+	if sum.Created != 1 || sum.Failed != 1 {
+		t.Errorf("summary = %+v", sum)
+	}
+
+	// The next sync treats the item as any other: it is not in the project's
+	// list, so it is looked up, found open and left as it is. No second create
+	// and no second add.
+	e2 := e
+	e2.projectList("project_item-list")
+	e2.view(open(7, "one", ""))
+	e2.errb.Reset()
+	before := len(e2.gh.Calls(t))
+	sum, err = e2.sync("")
+	if err != nil || sum != (Summary{}) {
+		t.Fatalf("second sync = %+v, %v", sum, err)
+	}
+	for _, c := range e2.gh.Calls(t)[before:] {
+		if (c[0] == "project" && c[1] == "item-add") || (c[0] == "issue" && c[1] == "create") {
+			t.Errorf("second sync repeated %q", c)
+		}
+	}
+	e2.expectFile("## Project org/6\n- [ ] issue o/r#7 one\n")
+}
+
+func TestSyncProjectCreateFailureCreatesNothingToAdd(t *testing.T) {
+	e := setup(t, "## Project org/6\n- [ ] issue o/r#? one\n")
+	e.projectList("project_item-list")
+	e.gh.On(t, "issue_create", "", "validation failed", 1)
+	sum, err := e.sync("")
+	if !errors.Is(err, github.ErrCommand) || sum.Failed != 1 || sum.Created != 0 {
+		t.Fatalf("sum %+v, err %v", sum, err)
+	}
+	e.expectFile("## Project org/6\n- [ ] issue o/r#? one\n")
+	for _, c := range e.otherCalls() {
+		if strings.HasPrefix(c, "project item-add") {
+			t.Errorf("added a project item for an issue that was not created: %q", c)
+		}
+	}
+}
+
+func TestSyncProjectSecondCreateFailingKeepsTheFirst(t *testing.T) {
+	e := setup(t, "## Project org/6\n- [ ] issue o/r#? first\n- [ ] issue o/r2#? second\n")
+	e.projectList("project_item-list")
+	e.gh.On(t, "issue_create#1", "https://github.com/o/r/issues/7\n", "", 0)
+	e.gh.On(t, "issue_create#2", "", "rate limited", 1)
+	sum, err := e.sync("")
+	if !errors.Is(err, github.ErrCommand) {
+		t.Fatalf("err = %v", err)
+	}
+	e.expectFile("## Project org/6\n- [ ] issue o/r#7 first\n- [ ] issue o/r2#? second\n")
+	if sum.Created != 1 || sum.Failed != 1 {
+		t.Errorf("summary = %+v", sum)
+	}
+	var adds int
+	for _, c := range e.otherCalls() {
+		if strings.HasPrefix(c, "project item-add") {
+			adds++
+		}
+	}
+	if adds != 1 {
+		t.Errorf("project item-add calls = %d, want 1", adds)
+	}
+}
+
+func TestSyncCreateUnderAnAssigneeHeadingAndAlongsideAGitHubHeading(t *testing.T) {
+	e := setup(t, "## GitHub a/b\n- [ ] issue #? plain one\n\n## Project org/6 @me\n- [ ] issue o/r#? project one\n")
+	e.list()
+	e.projectList("project_item-list#1")
+	e.projectList("project_item-list#2")
+	e.gh.On(t, "issue_create#1", "https://github.com/a/b/issues/3\n", "", 0)
+	e.gh.On(t, "issue_create#2", "https://github.com/o/r/issues/9\n", "", 0)
+	sum, err := e.sync("")
+	if err != nil || sum.Created != 2 {
+		t.Fatalf("sum %+v, err %v", sum, err)
+	}
+	e.expectFile("## GitHub a/b\n- [ ] issue #3 plain one\n\n## Project org/6 @me\n- [ ] issue o/r#9 project one\n")
+	var adds []string
+	for _, c := range e.otherCalls() {
+		if strings.HasPrefix(c, "project item-add") {
+			adds = append(adds, c)
+		}
+	}
+	if len(adds) != 1 || !strings.HasSuffix(adds[0], "https://github.com/o/r/issues/9") {
+		t.Errorf("item-add calls = %q: only the Project heading's issue is added to a project", adds)
+	}
 }
