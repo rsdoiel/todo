@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/rsdoiel/todo"
+	"github.com/rsdoiel/todo/github"
 )
 
 // run drives the CLI the way main does and returns the exit code and output.
@@ -103,16 +104,21 @@ func TestExitCodeNumbers(t *testing.T) {
 	}
 }
 
-func TestSentinelsAreFoundByErrorsIs(t *testing.T) {
-	err := fmt.Errorf("sync: %w", ErrGHNotInstalled)
-	if !errors.Is(err, ErrGHNotInstalled) {
-		t.Fatal("wrapped sentinel not found")
+func TestGitHubErrorsClassify(t *testing.T) {
+	tests := []struct {
+		err  error
+		want exitClass
+	}{
+		{github.ErrNotInstalled, classUnavailable},
+		{github.ErrNotAuthenticated, classUnavailable},
+		{github.ErrUnreachable, classUnavailable},
+		{fmt.Errorf("%w: gh issue list: boom", github.ErrCommand), classIO},
+		{fmt.Errorf("sync: %w", github.ErrNoRemote), classNoInput},
 	}
-	if Classify(err) != classUnavailable {
-		t.Errorf("gh not installed classifies as %v, want unavailable", Classify(err))
-	}
-	if Classify(ErrGHNotAuthenticated) != classUnavailable {
-		t.Errorf("gh not authenticated must be unavailable")
+	for _, tt := range tests {
+		if got := Classify(tt.err); got != tt.want {
+			t.Errorf("Classify(%v) = %v, want %v", tt.err, got, tt.want)
+		}
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/rsdoiel/todo"
+	"github.com/rsdoiel/todo/github"
 )
 
 /** exitClass is the exit class of a command, per the workspace exit-code
@@ -94,17 +95,6 @@ func unavailableErrorf(format string, a ...any) error {
 func ioErrorf(format string, a ...any) error       { return classErrorf(classIO, format, a...) }
 func negativeErrorf(format string, a ...any) error { return classErrorf(classNegative, format, a...) }
 
-// Sentinels for the three ways gh can be unavailable. All exit 69; the
-// messages say which case it is.
-var (
-	// ErrGHNotInstalled means gh was not found on PATH.
-	ErrGHNotInstalled = classedAs(classUnavailable, errors.New("gh is not installed"))
-	// ErrGHNotAuthenticated means gh is installed but not logged in.
-	ErrGHNotAuthenticated = classedAs(classUnavailable, errors.New("gh is not authenticated (run: gh auth login)"))
-	// ErrGitHubUnreachable means GitHub could not be reached.
-	ErrGitHubUnreachable = classedAs(classUnavailable, errors.New("GitHub cannot be reached"))
-)
-
 /** Classify returns the exit class of err: classOK for nil, the class of the
  * outermost classed error it wraps, else classInternal.
  *
@@ -124,6 +114,14 @@ func Classify(err error) exitClass {
 	var ce *classedError
 	if errors.As(err, &ce) {
 		return ce.class
+	}
+	switch {
+	case errors.Is(err, github.ErrNotInstalled), errors.Is(err, github.ErrNotAuthenticated), errors.Is(err, github.ErrUnreachable):
+		return classUnavailable
+	case errors.Is(err, github.ErrNoRemote):
+		return classNoInput
+	case errors.Is(err, github.ErrCommand):
+		return classIO
 	}
 	var pe *todo.ParseError
 	if errors.As(err, &pe) {
