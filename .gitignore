@@ -1,0 +1,8 @@
+
+*.tmp
+*.bak
+*.swp
+/dist
+/bin
+/man
+/testout
