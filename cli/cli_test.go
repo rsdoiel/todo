@@ -115,3 +115,13 @@ func TestSentinelsAreFoundByErrorsIs(t *testing.T) {
 		t.Errorf("gh not authenticated must be unavailable")
 	}
 }
+
+func TestParseErrorIsData(t *testing.T) {
+	_, err := todo.Parse([]byte("## GitHub nonsense words\n"))
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	if Classify(fmt.Errorf("TODO.md: %w", err)) != classData {
+		t.Errorf("a ParseError must classify as data (65)")
+	}
+}

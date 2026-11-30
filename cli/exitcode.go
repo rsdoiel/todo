@@ -3,6 +3,8 @@ package cli
 import (
 	"errors"
 	"fmt"
+
+	"github.com/rsdoiel/todo"
 )
 
 /** exitClass is the exit class of a command, per the workspace exit-code
@@ -122,6 +124,10 @@ func Classify(err error) exitClass {
 	var ce *classedError
 	if errors.As(err, &ce) {
 		return ce.class
+	}
+	var pe *todo.ParseError
+	if errors.As(err, &pe) {
+		return classData
 	}
 	return classInternal
 }
