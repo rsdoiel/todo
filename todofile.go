@@ -242,8 +242,21 @@ func (it *Item) parse() {
 		}
 	}
 	it.childStart = len(it.lines)
+	inFence := false
 	for k := 1; k < len(it.lines); k++ {
-		if cm := itemRe.FindStringSubmatch(content(it.lines[k])); cm != nil && len(cm[1]) > it.indent {
+		if it.withRef {
+			if isFenceText(content(it.lines[k])) {
+				inFence = !inFence
+			}
+			if inFence {
+				continue
+			}
+		}
+		cm := itemRe.FindStringSubmatch(content(it.lines[k]))
+		// A synchronized item's body lines are written at ten columns when
+		// they look like markup, so only a checkbox line shallower than that
+		// is a child; deeper ones are GitHub's text.
+		if cm != nil && len(cm[1]) > it.indent && (!it.withRef || len(cm[1]) < it.indent+10) {
 			it.childStart = k
 			break
 		}
@@ -251,6 +264,9 @@ func (it *Item) parse() {
 	it.Body = nil
 	for _, l := range it.lines[1:it.childStart] {
 		it.Body = append(it.Body, dedent(content(l), it.indent+6))
+	}
+	if it.withRef {
+		it.Body = unescapeBody(it.Body)
 	}
 	it.Children = parseChildren(it.lines[it.childStart:], it.eol)
 }
@@ -405,6 +421,23 @@ func (d *Doc) indexOf(s *segment) int {
 	return -1
 }
 
+// bodyLines renders body lines at the continuation indent, with the escape
+// for lines that look like markup (escapeBody) applied for synchronized items.
+func (it *Item) bodyLines(body []string) []string {
+	if it.withRef {
+		body = escapeBody(body)
+	}
+	var out []string
+	for _, b := range body {
+		if strings.TrimSpace(b) == "" {
+			out = append(out, it.eol)
+		} else {
+			out = append(out, strings.Repeat(" ", it.indent+6)+b+it.eol)
+		}
+	}
+	return out
+}
+
 func (it *Item) headLine() string {
 	var b strings.Builder
 	b.WriteString(strings.Repeat(" ", it.indent))
@@ -472,15 +505,9 @@ func (it *Item) SetRef(ref Ref) {
  *   item.SetTitleBody("Prototype the cli", []string{"Both a DSL and a TUI."})
  */
 func (it *Item) SetTitleBody(title string, body []string) {
-	it.Title = title
+	it.Title = FormatTitle(title)
 	lines := []string{it.headLine()}
-	for _, b := range body {
-		if b == "" {
-			lines = append(lines, it.eol)
-		} else {
-			lines = append(lines, strings.Repeat(" ", it.indent+6)+b+it.eol)
-		}
-	}
+	lines = append(lines, it.bodyLines(body)...)
 	lines = append(lines, it.lines[it.childStart:]...)
 	it.lines = lines
 	it.childStart = 1 + len(body)
@@ -506,15 +533,8 @@ func (s *Section) Append(ref Ref, title string, body []string) *Item {
 	d := s.doc
 	eol := d.eol
 	it := &Item{Checked: false, Ref: &ref, indent: 0, eol: eol, withRef: true}
-	it.Title = title
-	lines := []string{it.headLine()}
-	for _, b := range body {
-		if b == "" {
-			lines = append(lines, eol)
-		} else {
-			lines = append(lines, strings.Repeat(" ", 6)+b+eol)
-		}
-	}
+	it.Title = FormatTitle(title)
+	lines := append([]string{it.headLine()}, it.bodyLines(body)...)
 	item := newItem(lines, true, eol)
 	seg := &segment{lines: item.lines, item: item}
 	item.seg = seg
