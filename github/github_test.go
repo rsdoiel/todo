@@ -2,9 +2,8 @@ package github
 
 import (
 	"errors"
-	"os"
+	"github.com/rsdoiel/todo/internal/fakegh"
 	"os/exec"
-	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -12,90 +11,11 @@ import (
 	"time"
 )
 
-// fakeGH puts a script named gh first on PATH. It records each call's
-// arguments (one line per call, fields separated by 0x1f) and its standard
-// input, and answers from files in the returned directory. For a call
-// "issue view 7 ..." it looks for issue_view_7.{out,err,code}, then
-// issue_view.{out,err,code}; with none it exits 0 and prints nothing.
-type fakeGH struct{ dir string }
-
-func newFakeGH(t *testing.T) *fakeGH {
-	t.Helper()
-	dir := t.TempDir()
-	script := `#!/bin/sh
-d="` + dir + `"
-printf '%s\037' "$@" >> "$d/calls.log"
-printf '\036' >> "$d/calls.log"
-cat > "$d/stdin.last"
-for k in "$1_$2_$3" "$1_$2"; do
-  if [ -e "$d/$k.out" ] || [ -e "$d/$k.err" ] || [ -e "$d/$k.code" ]; then
-    [ -e "$d/$k.out" ] && cat "$d/$k.out"
-    [ -e "$d/$k.err" ] && cat "$d/$k.err" >&2
-    [ -e "$d/$k.sleep" ] && sleep "$(cat "$d/$k.sleep")"
-    if [ -e "$d/$k.code" ]; then exit "$(cat "$d/$k.code")"; fi
-    exit 0
-  fi
-done
-exit 0
-`
-	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return &fakeGH{dir: dir}
-}
-
-// on sets the canned answer for a key such as "issue_list".
-func (f *fakeGH) on(t *testing.T, key, out, errText string, code int) {
-	t.Helper()
-	w := func(ext, s string) {
-		if err := os.WriteFile(filepath.Join(f.dir, key+ext), []byte(s), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if out != "" {
-		w(".out", out)
-	}
-	if errText != "" {
-		w(".err", errText)
-	}
-	w(".code", strconv.Itoa(code))
-}
-
-func intToBytes(n int) []byte { return []byte(strconv.Itoa(n)) }
-
-// calls returns the recorded argument lists.
-func (f *fakeGH) calls(t *testing.T) [][]string {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join(f.dir, "calls.log"))
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out [][]string
-	for _, line := range strings.Split(strings.TrimSuffix(string(data), "\x1e"), "\x1e") {
-		out = append(out, strings.Split(strings.TrimSuffix(line, "\x1f"), "\x1f"))
-	}
-	return out
-}
-
-func (f *fakeGH) stdin(t *testing.T) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(f.dir, "stdin.last"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
-
 func TestPreflight(t *testing.T) {
 	t.Run("ok", func(t *testing.T) {
-		f := newFakeGH(t)
-		f.on(t, "auth_token", "SECRET-TOKEN\n", "", 0)
-		f.on(t, "auth_status", "", "", 0)
+		f := fakegh.New(t)
+		f.On(t, "auth_token", "SECRET-TOKEN\n", "", 0)
+		f.On(t, "auth_status", "", "", 0)
 		if err := New("").Preflight(); err != nil {
 			t.Fatalf("Preflight = %v", err)
 		}
@@ -108,8 +28,8 @@ func TestPreflight(t *testing.T) {
 		}
 	})
 	t.Run("not authenticated", func(t *testing.T) {
-		f := newFakeGH(t)
-		f.on(t, "auth_token", "", "no oauth token found", 1)
+		f := fakegh.New(t)
+		f.On(t, "auth_token", "", "no oauth token found", 1)
 		err := New("").Preflight()
 		if !errors.Is(err, ErrNotAuthenticated) {
 			t.Fatalf("err = %v, want ErrNotAuthenticated", err)
@@ -119,9 +39,9 @@ func TestPreflight(t *testing.T) {
 		}
 	})
 	t.Run("token present but status fails", func(t *testing.T) {
-		f := newFakeGH(t)
-		f.on(t, "auth_token", "SECRET-TOKEN\n", "", 0)
-		f.on(t, "auth_status", "", "X Failed to log in", 1)
+		f := fakegh.New(t)
+		f.On(t, "auth_token", "SECRET-TOKEN\n", "", 0)
+		f.On(t, "auth_status", "", "X Failed to log in", 1)
 		err := New("").Preflight()
 		if !errors.Is(err, ErrUnreachable) {
 			t.Fatalf("err = %v, want ErrUnreachable", err)
@@ -141,8 +61,8 @@ func TestPreflight(t *testing.T) {
 const listJSON = `[{"number":1,"title":"Prototype","body":"first\r\nsecond","state":"OPEN"},{"number":3,"title":"# Three","body":"","state":"OPEN"}]`
 
 func TestListOpen(t *testing.T) {
-	f := newFakeGH(t)
-	f.on(t, "issue_list", listJSON, "", 0)
+	f := fakegh.New(t)
+	f.On(t, "issue_list", listJSON, "", 0)
 	got, err := New("").ListOpen("a/b")
 	if err != nil {
 		t.Fatal(err)
@@ -155,15 +75,15 @@ func TestListOpen(t *testing.T) {
 		t.Errorf("issues = %+v\nwant %+v", got, want)
 	}
 	wantArgs := []string{"issue", "list", "-R", "a/b", "--state", "open", "--limit", "1000", "--json", "number,title,body,state"}
-	if c := f.calls(t); len(c) != 1 || !reflect.DeepEqual(c[0], wantArgs) {
+	if c := f.Calls(t); len(c) != 1 || !reflect.DeepEqual(c[0], wantArgs) {
 		t.Errorf("calls = %q, want %q", c, wantArgs)
 	}
 }
 
 func TestListOpenFailures(t *testing.T) {
 	t.Run("gh fails", func(t *testing.T) {
-		f := newFakeGH(t)
-		f.on(t, "issue_list", "", "could not resolve repository\nsecond line", 1)
+		f := fakegh.New(t)
+		f.On(t, "issue_list", "", "could not resolve repository\nsecond line", 1)
 		_, err := New("").ListOpen("a/b")
 		if !errors.Is(err, ErrCommand) {
 			t.Fatalf("err = %v, want ErrCommand", err)
@@ -173,24 +93,24 @@ func TestListOpenFailures(t *testing.T) {
 		}
 	})
 	t.Run("not JSON", func(t *testing.T) {
-		f := newFakeGH(t)
-		f.on(t, "issue_list", "<html>", "", 0)
+		f := fakegh.New(t)
+		f.On(t, "issue_list", "<html>", "", 0)
 		if _, err := New("").ListOpen("a/b"); !errors.Is(err, ErrCommand) {
 			t.Fatalf("err = %v, want ErrCommand", err)
 		}
 	})
 	t.Run("too many to be sure", func(t *testing.T) {
-		f := newFakeGH(t)
+		f := fakegh.New(t)
 		var b strings.Builder
 		b.WriteString("[")
 		for i := 1; i <= 1000; i++ {
 			if i > 1 {
 				b.WriteString(",")
 			}
-			b.WriteString(`{"number":` + string(intToBytes(i)) + `,"title":"t","body":"","state":"OPEN"}`)
+			b.WriteString(`{"number":` + strconv.Itoa(i) + `,"title":"t","body":"","state":"OPEN"}`)
 		}
 		b.WriteString("]")
-		f.on(t, "issue_list", b.String(), "", 0)
+		f.On(t, "issue_list", b.String(), "", 0)
 		if _, err := New("").ListOpen("a/b"); !errors.Is(err, ErrCommand) {
 			t.Fatalf("err = %v, want ErrCommand for a possibly truncated list", err)
 		}
@@ -198,8 +118,8 @@ func TestListOpenFailures(t *testing.T) {
 }
 
 func TestView(t *testing.T) {
-	f := newFakeGH(t)
-	f.on(t, "issue_view_7", `{"number":7,"title":"Done","body":"b","state":"CLOSED"}`, "", 0)
+	f := fakegh.New(t)
+	f.On(t, "issue_view_7", `{"number":7,"title":"Done","body":"b","state":"CLOSED"}`, "", 0)
 	got, err := New("").View("a/b", 7)
 	if err != nil {
 		t.Fatal(err)
@@ -208,10 +128,10 @@ func TestView(t *testing.T) {
 		t.Errorf("issue = %+v", got)
 	}
 	want := []string{"issue", "view", "7", "-R", "a/b", "--json", "number,title,body,state"}
-	if c := f.calls(t); len(c) != 1 || !reflect.DeepEqual(c[0], want) {
+	if c := f.Calls(t); len(c) != 1 || !reflect.DeepEqual(c[0], want) {
 		t.Errorf("calls = %q, want %q", c, want)
 	}
-	f.on(t, "issue_view_8", "", "no issue", 1)
+	f.On(t, "issue_view_8", "", "no issue", 1)
 	if _, err := New("").View("a/b", 8); !errors.Is(err, ErrCommand) {
 		t.Errorf("err = %v, want ErrCommand", err)
 	}
@@ -224,7 +144,7 @@ func TestIssueOpen(t *testing.T) {
 }
 
 func TestClose(t *testing.T) {
-	f := newFakeGH(t)
+	f := fakegh.New(t)
 	c := New("")
 	if err := c.Close("a/b", 7, ""); err != nil {
 		t.Fatal(err)
@@ -236,18 +156,18 @@ func TestClose(t *testing.T) {
 		{"issue", "close", "7", "-R", "a/b"},
 		{"issue", "close", "8", "-R", "a/b", "--comment", "Done in v1.\nSecond line."},
 	}
-	if got := f.calls(t); !reflect.DeepEqual(got, want) {
+	if got := f.Calls(t); !reflect.DeepEqual(got, want) {
 		t.Errorf("calls = %q, want %q", got, want)
 	}
-	f.on(t, "issue_close_9", "", "denied", 1)
+	f.On(t, "issue_close_9", "", "denied", 1)
 	if err := c.Close("a/b", 9, ""); !errors.Is(err, ErrCommand) {
 		t.Errorf("err = %v, want ErrCommand", err)
 	}
 }
 
 func TestCreate(t *testing.T) {
-	f := newFakeGH(t)
-	f.on(t, "issue_create", "https://github.com/a/b/issues/42\n", "", 0)
+	f := fakegh.New(t)
+	f.On(t, "issue_create", "https://github.com/a/b/issues/42\n", "", 0)
 	n, err := New("").Create("a/b", "A title", "line one\n- line two\n")
 	if err != nil {
 		t.Fatal(err)
@@ -256,24 +176,22 @@ func TestCreate(t *testing.T) {
 		t.Errorf("number = %d, want 42", n)
 	}
 	want := []string{"issue", "create", "-R", "a/b", "--title", "A title", "--body-file", "-"}
-	if c := f.calls(t); len(c) != 1 || !reflect.DeepEqual(c[0], want) {
+	if c := f.Calls(t); len(c) != 1 || !reflect.DeepEqual(c[0], want) {
 		t.Errorf("calls = %q, want %q", c, want)
 	}
-	if got := f.stdin(t); got != "line one\n- line two\n" {
+	if got := f.Stdin(t); got != "line one\n- line two\n" {
 		t.Errorf("body on stdin = %q", got)
 	}
-	f.on(t, "issue_create", "created, no url here\n", "", 0)
+	f.On(t, "issue_create", "created, no url here\n", "", 0)
 	if _, err := New("").Create("a/b", "t", ""); !errors.Is(err, ErrCommand) {
 		t.Errorf("err = %v, want ErrCommand when the number cannot be read", err)
 	}
 }
 
 func TestTimeoutIsUnreachable(t *testing.T) {
-	f := newFakeGH(t)
-	if err := os.WriteFile(filepath.Join(f.dir, "issue_list.sleep"), []byte("5"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	f.on(t, "issue_list", "[]", "", 0)
+	f := fakegh.New(t)
+	f.Sleep(t, "issue_list", 5)
+	f.On(t, "issue_list", "[]", "", 0)
 	c := New("")
 	c.Timeout = 100 * time.Millisecond
 	start := time.Now()

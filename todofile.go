@@ -79,6 +79,7 @@ func (e *ParseError) Error() string { return fmt.Sprintf("line %d: %s", e.Line, 
  *   Title    (string)  — the text on the first line, after the reference.
  *   Body     ([]string) — the continuation lines before any child item, dedented.
  *   Children ([]*Item) — child items, read only: changing one does not change the file.
+ *   Line     (int)     — the 1-based line the item starts on when parsed; 0 for an item added since.
  */
 type Item struct {
 	Checked  bool
@@ -86,6 +87,7 @@ type Item struct {
 	Title    string
 	Body     []string
 	Children []*Item
+	Line     int
 
 	lines      []string // raw lines with their terminators
 	indent     int
@@ -371,6 +373,7 @@ func Parse(src []byte) (*Doc, error) {
 			end := itemExtent(lines, i, 0)
 			flush()
 			it := newItem(append([]string(nil), lines[i:end+1]...), cur.Source.Kind != SourceLocal, d.eol)
+			it.Line = i + 1
 			it.seg = &segment{lines: it.lines, item: it}
 			d.segs = append(d.segs, it.seg)
 			cur.Items = append(cur.Items, it)
