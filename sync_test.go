@@ -637,7 +637,7 @@ func TestSyncUnwritableTODOmdIsAnIOError(t *testing.T) {
 }
 
 func TestSyncProjectHeadingsAreSkippedWithAWarning(t *testing.T) {
-	const src = "## Project caltechlibrary #6\n- [ ] issue a/b#1 x\n"
+	const src = "## Project caltechlibrary/6\n- [ ] issue a/b#1 x\n"
 	e := setup(t, src)
 	if _, err := e.sync(""); err != nil {
 		t.Fatal(err)
@@ -735,13 +735,13 @@ func TestSyncAddsTheHeadingToAnEmptyFileAndToOneWithOnlyAProjectHeading(t *testi
 		e.expectFile("\n## GitHub\n\n- [ ] issue #1 One\n")
 	})
 	t.Run("only a Project heading", func(t *testing.T) {
-		e := setup(t, "## Project org #6\n- [ ] issue a/b#1 x\n")
+		e := setup(t, "## Project org/6\n- [ ] issue a/b#1 x\n")
 		e.gitRepo("git@github.com:a/b.git")
 		e.list(open(3, "Three", ""))
 		if _, err := e.sync(""); err != nil {
 			t.Fatal(err)
 		}
-		e.expectFile("## Project org #6\n- [ ] issue a/b#1 x\n\n## GitHub\n\n- [ ] issue #3 Three\n")
+		e.expectFile("## Project org/6\n- [ ] issue a/b#1 x\n\n## GitHub\n\n- [ ] issue #3 Three\n")
 		if !strings.Contains(e.errb.String(), "Project") {
 			t.Errorf("the Project warning is still due: %q", e.errb.String())
 		}

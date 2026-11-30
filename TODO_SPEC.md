@@ -53,8 +53,13 @@ A second level heading may name a GitHub source. Items belong to the nearest pre
 `## GitHub`
 : With no repository, the repository is taken from the `origin` remote of the git repository in the current directory.
 
-`## Project OWNER #N`
-: The GitHub Project `https://github.com/orgs/OWNER/projects/N`. For example `## Project caltechlibrary #6` is `https://github.com/orgs/caltechlibrary/projects/6`. Items under it use the `issue OWNER/REPO#N` form. Not synchronized in v0.0.1: `todo sync` skips the heading with a warning on standard error and leaves its items alone.
+`## Project OWNER/N`
+: Project number N of OWNER, a user or an organization. For example `## Project caltechlibrary/6` is `https://github.com/orgs/caltechlibrary/projects/6`. Items under it use the `issue OWNER/REPO#N` form.
+
+`## Project OWNER/N @ASSIGNEE`
+: The same project, limited to issues assigned to ASSIGNEE, a GitHub login written with a leading `@`, or `@me` for whoever is logged in to `gh`. For example `## Project caltechlibrary/6 @rsdoiel`. The limit decides which issues are added (see Project headings); it does not stop an item already in the file from being synchronized.
+
+The older spelling `## Project OWNER #N` is not accepted. A heading that begins with the word `Project` and is not one of the two forms above is malformed (exit 65), as is a `## GitHub` heading that is not one of the two forms in its section.
 
 Items under any other heading, or before the first heading, are local. Local items are never sent to or changed from GitHub.
 
@@ -69,7 +74,9 @@ Items under any other heading, or before the first heading, are local. Local ite
 
 `todo sync` runs in the directory that holds `TODO.md`. If `TODO.md` does not exist and the repository has open issues, `todo sync` creates it, as a `# TODO` title and a plain `## GitHub` heading with the issues under it. If it does not exist and there are no open issues, nothing is created and the exit status is 66.
 
-If `TODO.md` exists but has no `## GitHub` heading, and the directory is in a git repository whose `origin` remote is on github.com, and that repository has open issues, `todo sync` adds a plain `## GitHub` heading at the end of the file, set off by a blank line, and the open issues under it. Anywhere else (not a git repository, no `origin`, an `origin` on another host, no open issues) it does nothing and says nothing: the file is a plain list. A file that has a `## GitHub` heading, whatever repository it names, never gets a second one. For each `GitHub` and `Project` heading, in file order:
+If `TODO.md` exists but has no `## GitHub` heading, and the directory is in a git repository whose `origin` remote is on github.com, and that repository has open issues, `todo sync` adds a plain `## GitHub` heading at the end of the file, set off by a blank line, and the open issues under it. Anywhere else (not a git repository, no `origin`, an `origin` on another host, no open issues) it does nothing and says nothing: the file is a plain list. A file that has a `## GitHub` heading, whatever repository it names, never gets a second one.
+
+For each `GitHub` and `Project` heading, in file order:
 
 1. **Fetch.** Retrieve the open issues for the heading with `gh`.
 2. **Add.** An open issue with no item under the heading is added as an unchecked item, with the issue title and body.
@@ -79,6 +86,18 @@ If `TODO.md` exists but has no `## GitHub` heading, and the directory is in a gi
 6. **Create.** An item written `issue #?` creates a new issue with `gh issue create`, using the title and the indented body, then the `?` is replaced with the new issue number.
 
 After a sync, the file is rewritten with the changes. Text that `todo` did not change is kept as it was, byte for byte, including line endings; a second sync with nothing new changes nothing. The file is written through a temporary file and a rename. A created issue's number is written to the file as soon as the issue exists, so a later failure cannot lose it. One line of counts (added, updated, checked, closed, created, failed) is written to standard output.
+
+### Project headings
+
+A `## Project OWNER/N` heading is synchronized by the same six steps, with these differences.
+
+- **Items name their repository.** A project spans repositories, so every item under the heading uses `issue OWNER/REPO#N`, or `issue OWNER/REPO#?` to create one. A bare `issue #N` or `issue #?` under a Project heading names no repository and is malformed (exit 65, with the line number); nothing is sent to GitHub.
+- **Fetch.** The issues of the project are listed with `gh project item-list N --owner OWNER --format json --limit 1000 --query "is:issue is:open"`, with ` assignee:LOGIN` added to the query when the heading names an assignee (`@me` is passed as `assignee:@me`). The query does the work of choosing open issues, because a project item carries no open or closed state. Each item gives the issue's repository (`content.repository`, `OWNER/REPO`), number, title and body, which are the same as `gh issue view` gives, so no further call is needed for an open issue. An item whose `content.type` is not `Issue` (a pull request, a draft item) is dropped, whatever the query returned. Issues are matched by repository and number together, since two repositories in one project can both have an issue 36. If the count the project reports (`totalCount`) is larger than the items returned, the list was cut short and the heading fails with a message, never a partial sync.
+- **Add.** An open issue in that list with no item under the heading, matched by `OWNER/REPO#N`, is added as `- [ ] issue OWNER/REPO#N Title` with its body.
+- **Update, Check, Close.** As for a `GitHub` heading. An item whose issue is not in the filtered list (it is closed, or it is open but not assigned to the heading's assignee, or it left the project) is looked up by number with `gh issue view -R OWNER/REPO`, unchecked items always and checked ones only to close them when the list does not hold them. So an assignee limit never freezes an item that is already in the file.
+- **Create.** An item written `issue OWNER/REPO#?` creates the issue in OWNER/REPO with `gh issue create`, adds it to the project with `gh project item-add N --owner OWNER --url URL`, and the `?` is replaced with the number. The number is written to the file as soon as the issue exists. If adding to the project fails, the issue exists and the number is kept; the failure is counted, and the next sync treats the item as any other synchronized item (it is looked up by number) and does not add the issue to the project again.
+- **Token scope.** Listing a project needs the `read:project` scope (or `project`) on the `gh` token, and adding an item needs `project`. `gh` reports the scopes of the token in the `X-OAuth-Scopes` header of an API response, so `todo sync` checks the scope before it reads or changes anything, and only when the file has a `## Project` heading (the write scope only when an item under one is written `issue OWNER/REPO#?`). A missing scope is exit 69 and the message says to run `gh auth refresh -s project`; `TODO.md` is not touched.
+- **Several headings.** The same issue may appear under more than one heading. Each heading is synchronized on its own.
 
 ### Closing an issue
 
@@ -126,9 +145,9 @@ None.
 | 0 | `ok` | The command succeeded. A sync that changes nothing is 0. |
 | 1 | `negative` | The command ran correctly and the answer is no (for example `search` finds no matches). |
 | 2 | `usage` | Bad command line, nothing attempted: unknown verb or option, wrong argument count. |
-| 65 | `data` | `TODO.md` is malformed, for example a `## GitHub` or `## Project` heading that does not parse. |
+| 65 | `data` | `TODO.md` is malformed, for example a `## GitHub` or `## Project` heading that does not parse, an item under a `## Project` heading that names no repository, or an `issue #?` item with no title. |
 | 66 | `no_input` | `TODO.md` is missing and sync cannot create it (or has no open issues to create it from), or a plain `## GitHub` heading has no `origin` remote to name the repository. |
-| 69 | `unavailable` | `gh` is not installed, `gh` is not authenticated, or GitHub cannot be reached. |
+| 69 | `unavailable` | `gh` is not installed, `gh` is not authenticated, GitHub cannot be reached, or the `gh` token lacks the `project` scope that a `## Project` heading needs. |
 | 70 | `internal` | A bug, or an error nothing classified. |
 | 74 | `io` | A read or write failed part way, including a `gh` call that fails during a sync. |
 | 78 | `config` | The configuration file is present but wrong. |
@@ -136,7 +155,7 @@ None.
 ### Errors
 
 - An error is one plain line on standard error, prefixed with the tool name, for example `todo: gh is not installed`.
-- The message says which case it is: `gh` not installed, `gh` not authenticated (with a hint to run `gh auth login`), or GitHub unreachable or the login no longer valid. All three exit 69. A `gh` call that does not finish in 60 seconds counts as unreachable.
+- The message says which case it is: `gh` not installed, `gh` not authenticated (with a hint to run `gh auth login`), GitHub unreachable or the login no longer valid, or the token missing a project scope (with a hint to run `gh auth refresh -s project`). All four exit 69. A `gh` call that does not finish in 60 seconds counts as unreachable.
 - Errors are classified where they happen, with wrapped sentinel errors. `gh` not installed is found with `exec.LookPath`, and not authenticated with `gh auth token`, which reads only local state. `gh` has no exit code that tells an unreachable GitHub from a login that no longer works, so a login that `gh auth status` cannot verify is one case, reported as unreachable or no longer valid. The code never matches the text of `gh`'s messages.
 - `todo sync` checks for `gh` and for authentication before it reads or changes anything. If either check fails, `TODO.md` is not touched.
 - If a `gh` call fails part way through a sync, the sync finishes the work it can, writes the file, prints the counts of what was and was not done, and exits with the class of the first failure (74 for a failed call). The first failure is the error line; later ones are one line each on standard error. It never exits 0 with failures. An open-issue list of 1000 or more is a failure, not a quiet cut-off.

@@ -15,7 +15,7 @@ const (
 	SourceLocal SourceKind = iota
 	// SourceGitHub items belong to a GitHub repository (`## GitHub [OWNER/REPO]`).
 	SourceGitHub
-	// SourceProject items belong to a GitHub Project (`## Project OWNER #N`).
+	// SourceProject items belong to a GitHub Project (`## Project OWNER/N [@ASSIGNEE]`).
 	SourceProject
 )
 
@@ -25,14 +25,16 @@ const (
  *   Kind   (SourceKind) — local, GitHub or Project.
  *   Repo   (string)     — "OWNER/REPO" for `## GitHub OWNER/REPO`; empty for a
  *                         plain `## GitHub` (the origin remote decides).
- *   Owner  (string)     — the owner for `## Project OWNER #N`.
- *   Number (int)        — the project number for `## Project OWNER #N`.
+ *   Owner  (string)     — the owner for `## Project OWNER/N`.
+ *   Number (int)        — the project number for `## Project OWNER/N`.
+ *   Assignee (string)   — the optional `@LOGIN` or `@me` after the project, as written; empty for none.
  */
 type Source struct {
-	Kind   SourceKind
-	Repo   string
-	Owner  string
-	Number int
+	Kind     SourceKind
+	Repo     string
+	Owner    string
+	Number   int
+	Assignee string
 }
 
 /** Ref is the issue an item is synchronized with.
@@ -130,11 +132,12 @@ type Doc struct {
 }
 
 var (
-	itemRe    = regexp.MustCompile(`^( *)- \[([ xX])\](?: (.*))?$`)
-	refRe     = regexp.MustCompile(`^issue ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#(\d+|\?)(?: (.*))?$`)
-	repoRe    = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
-	ownerRe   = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
-	closingRe = regexp.MustCompile(`\s+#+$`)
+	itemRe     = regexp.MustCompile(`^( *)- \[([ xX])\](?: (.*))?$`)
+	refRe      = regexp.MustCompile(`^issue ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#(\d+|\?)(?: (.*))?$`)
+	repoRe     = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	ownerRe    = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+	assigneeRe = regexp.MustCompile(`^@(?:me|[A-Za-z0-9][A-Za-z0-9-]*)$`)
+	closingRe  = regexp.MustCompile(`\s+#+$`)
 )
 
 func splitLines(s string) []string {
@@ -191,12 +194,20 @@ func parseHeading(text string, line int) (Source, error) {
 		}
 		return Source{}, &ParseError{line, fmt.Sprintf("heading %q: want \"GitHub\" or \"GitHub OWNER/REPO\"", text)}
 	case "Project":
-		if len(f) == 3 && ownerRe.MatchString(f[1]) && strings.HasPrefix(f[2], "#") {
-			if n, err := strconv.Atoi(f[2][1:]); err == nil && n > 0 {
-				return Source{Kind: SourceProject, Owner: f[1], Number: n}, nil
+		if len(f) == 2 || len(f) == 3 {
+			owner, num, ok := strings.Cut(f[1], "/")
+			if n, err := strconv.Atoi(num); ok && err == nil && n > 0 && ownerRe.MatchString(owner) {
+				src := Source{Kind: SourceProject, Owner: owner, Number: n}
+				if len(f) == 3 {
+					if !assigneeRe.MatchString(f[2]) {
+						return Source{}, &ParseError{line, fmt.Sprintf("heading %q: the assignee is @LOGIN or @me", text)}
+					}
+					src.Assignee = f[2]
+				}
+				return src, nil
 			}
 		}
-		return Source{}, &ParseError{line, fmt.Sprintf("heading %q: want \"Project OWNER #N\"", text)}
+		return Source{}, &ParseError{line, fmt.Sprintf("heading %q: want \"Project OWNER/N\" or \"Project OWNER/N @ASSIGNEE\"", text)}
 	}
 	return Source{}, nil
 }
