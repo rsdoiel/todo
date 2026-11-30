@@ -6,5 +6,5 @@
 
 ## GitHub
 
-- [ ] issue #1 Prototype the TODO list concept.
+- [ ] issue #1 Prototype the todo cli
       The prototype should contain both a command line DSL and a TUI when completed.

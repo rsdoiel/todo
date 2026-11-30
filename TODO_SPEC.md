@@ -1,0 +1,153 @@
+# TODO.md specification
+
+This describes how the `todo` programs (the command line DSL and the TUI) read, change and synchronize a `TODO.md` file. The README gives the quick overview; this file is the detail. Items marked **Open** are not decided yet.
+
+## Overview
+
+A `TODO.md` file is CommonMark. `todo` reads it as a list of items grouped under headings. Items under a `GitHub` or `Project` heading are synchronized with GitHub issues through the `gh` cli. Everything else is a local note and is never synchronized.
+
+## Items
+
+An item is a list entry with a checkbox.
+
+```markdown
+- [ ] Item text
+- [x] Checked item text
+```
+
+- `- [ ]` is unchecked and `- [x]` is checked.
+- The first line is the item's title.
+- Indented lines that follow belong to the item. They are indented to line up under the title text, six columns after the `-`. They hold the item's body, and any child list items.
+- An item ends at the next item at the same level, a heading, or the end of the file.
+- Anything in the file that is not an item (headings, paragraphs) is preserved as is when `todo` rewrites the file.
+
+### GitHub items
+
+An item that is synchronized with a GitHub issue starts with `issue` and a reference after the checkbox.
+
+```markdown
+- [ ] issue #1 Prototype the todo cli
+      The prototype should contain both a command line DSL and a TUI when completed.
+```
+
+The reference forms are:
+
+`issue #N`
+: Issue N of the repository named by the enclosing `## GitHub OWNER/REPO` heading.
+
+`issue OWNER/REPO#N`
+: Issue N of a named repository. This is the form used under a `## Project` heading, which spans repositories.
+
+`issue #?`
+: A new issue that does not exist on GitHub yet (see Creating issues).
+
+For a GitHub item, the title is the issue title and the indented lines are the issue body.
+
+## Headings
+
+A second level heading may name a GitHub source. Items belong to the nearest preceding second level heading.
+
+`## GitHub OWNER/REPO`
+: The repository `https://github.com/OWNER/REPO`. Under this heading a bare `issue #N` means issue N of that repository. Each repository heading determines what an issue number means beneath it, so one file can hold several repositories.
+
+`## GitHub`
+: With no repository, the repository is taken from the `origin` remote of the git repository in the current directory.
+
+`## Project OWNER #N`
+: The GitHub Project `https://github.com/orgs/OWNER/projects/N`. For example `## Project caltechlibrary #6` is `https://github.com/orgs/caltechlibrary/projects/6`. Items under it use the `issue OWNER/REPO#N` form.
+
+Items under any other heading, or before the first heading, are local. Local items are never sent to or changed from GitHub.
+
+## What is synchronized
+
+- Only open issues are added to the TODO list.
+- Closed issues, pull requests and GitHub Project draft items are never added.
+- Labels and issue types are not synchronized.
+- Comments are not synchronized.
+
+## Synchronization (`todo sync`)
+
+`todo sync` runs in the directory that holds `TODO.md`. If `TODO.md` does not exist and the repository has open issues, `todo sync` creates it. For each `GitHub` and `Project` heading, in file order:
+
+1. **Fetch.** Retrieve the open issues for the heading with `gh`.
+2. **Add.** An open issue with no item under the heading is added as an unchecked item, with the issue title and body.
+3. **Update.** An item whose issue is open on GitHub has its title and indented body replaced with the issue's. GitHub is the source of truth for synchronized items, so a local edit to the title or body of a synchronized item is overwritten.
+4. **Check.** An unchecked item whose issue is closed on GitHub is marked checked (`- [x]`) and kept in the list. Its title and body are left as they are. Because closed issues are not in the list of open issues, `todo sync` looks each unchecked numbered item up by its number to find this out.
+5. **Close.** A checked (`- [x]`) item whose issue is still open closes that issue with `gh`, after the closing prompt (see Closing an issue).
+6. **Create.** An item written `issue #?` creates a new issue with `gh issue create`, using the title and the indented body, then the `?` is replaced with the new issue number.
+
+After a sync, the file is rewritten with the changes. Text that `todo` did not change is kept as it was.
+
+### Closing an issue
+
+Before closing an issue, `todo sync` writes the issue's number, title and body to standard output, then the prompt `add a comment? y/n`, and waits for a reply on standard input.
+
+- `y` or `yes` opens the editor on a temporary file whose first line is `closing comment`. The editor is `VISUAL`, else `EDITOR`, split into words so a value such as `code -w` works (the same rule `kb` uses). What is saved, less that first line if it is still there, is the closing comment sent with `gh issue close --comment`. If the saved comment is empty, the issue is closed with no comment.
+- `n`, `no`, an empty reply, or end of input closes the issue with no comment.
+- The comment is never written to `TODO.md`.
+
+With neither `VISUAL` nor `EDITOR` set, `todo` says so on standard error (`todo: no editor: set VISUAL or EDITOR`), does not open anything, and asks `add a comment? y/n` again, so `n` closes the issue with no comment. An issue is never closed silently without a comment the author asked for. There is no fallback editor. The configuration file that can also name an editor is not part of v0.0.1.
+
+### Creating issues
+
+A new issue is made by writing the item with `#?` in place of the number.
+
+```markdown
+- [ ] issue #? Describe the problem
+      Details of the problem.
+```
+
+The first line after the `issue #?` is the title and the indented lines are the body. The reference is rewritten with the issue number that GitHub assigns, so the item is then an ordinary synchronized item.
+
+### Local items
+
+Local items, such as `- [ ] Revise the draft README.md`, are notes. They are never synchronized, never create issues, and are never changed by `todo sync`.
+
+### Titles and bodies that look like markup
+
+A GitHub title or body can contain text that CommonMark would read as block markup inside `TODO.md`. `todo` handles it when it writes an item.
+
+- **Title.** Leading characters that CommonMark reads as block markup are stripped: `#`, `>`, `-`, `+`, `*`, a number followed by `.`, and a leading `[ ]` or `[x]`, along with the spaces after them. The title is always one line. Sync compares titles after stripping, so an item is not reported as changed on every run.
+- **Body.** Body lines are written at the normal continuation indent (six columns). A body line that begins with `#`, `>`, `-`, `+`, `*` or a number followed by `.` is indented four more columns (ten in all), so it stays a plain continuation of the item and does not become a heading or a child item.
+- Sync does not read a body back from `TODO.md` (GitHub wins), so the extra indent never accumulates. Long lines are not wrapped.
+
+### Open
+
+None.
+
+## Exit status
+
+`todo` follows the workspace exit-code convention in `~/Laboratory/CODING.md`.
+
+| Code | Class | When |
+|------|-------|------|
+| 0 | `ok` | The command succeeded. A sync that changes nothing is 0. |
+| 1 | `negative` | The command ran correctly and the answer is no (for example `search` finds no matches). |
+| 2 | `usage` | Bad command line, nothing attempted: unknown verb or option, wrong argument count. |
+| 65 | `data` | `TODO.md` is malformed, for example a `## GitHub` or `## Project` heading that does not parse. |
+| 66 | `no_input` | `TODO.md` is missing and sync cannot create it. |
+| 69 | `unavailable` | `gh` is not installed, `gh` is not authenticated, or GitHub cannot be reached. |
+| 70 | `internal` | A bug, or an error nothing classified. |
+| 74 | `io` | A read or write failed part way, including a `gh` call that fails during a sync. |
+| 78 | `config` | The configuration file is present but wrong. |
+
+### Errors
+
+- An error is one plain line on standard error, prefixed with the tool name, for example `todo: gh is not installed`.
+- The message says which case it is: `gh` not installed, `gh` not authenticated (with a hint to run `gh auth login`), or GitHub unreachable. All three exit 69.
+- Errors are classified where they happen, with wrapped sentinel errors. `gh` not installed is found with `exec.LookPath`, and not authenticated with `gh auth status`. The code never matches the text of `gh`'s messages.
+- `todo sync` checks for `gh` and for authentication before it reads or changes anything. If either check fails, `TODO.md` is not touched.
+- If a `gh` call fails part way through a sync, the sync finishes the work it can, writes the file, prints the counts of what was and was not done, and exits with the class of the first failure (74). It never exits 0 with failures.
+
+## Editing rules
+
+The same rules apply whether an item is changed by the verbs or the TUI.
+
+- Editing a GitHub item changes the local text only. The change reaches GitHub only through checking the item (which closes the issue). A later `todo sync` replaces the title and body with GitHub's.
+- Deleting a GitHub item removes it from `TODO.md` only. The issue stays open on GitHub, so the next `todo sync` adds it again.
+- Checking or unchecking an item changes `[ ]` and `[x]` only.
+- An item and its child items move and delete together.
+
+## Not covered here
+
+The command line verbs and their arguments, the TUI keys and the configuration file are described in the README. This file covers only how `TODO.md` is read and written.

@@ -5,7 +5,7 @@ This project is a simple tool for making and working with a Markdown base TODO l
 
 ## concept
 
-GitHub provides a tool, `gh`, for command line interaction with the GitHub services. The `todo` cli uses that to retrieve issues and their comments from GitHuib for a specific project (example github.com/rsdoiel/todo). It reads a file in the current directory called TODO.md. It then syncronizes any elements that takes the form of list delimiter, checkbox, `issue {number}`. If the item is checked locally then it closes the open issue on GitHub with the matching issue number. If an issue on GitHub isn't in the TODO list it adds it to the TODO list.
+GitHub provides a tool, `gh`, for command line interaction with the GitHub services. The `todo` cli uses that to retrieve issues and their body from GitHub for a specific project (example github.com/rsdoiel/todo). It reads a file in the current directory called TODO.md. It then synchronizes any elements that takes the form of list delimiter, checkbox, `issue {number}`. If the item is checked locally then it closes the open issue on GitHub with the matching issue number. If an issue on GitHub isn't in the TODO list it adds it to the TODO list.
 
 ## command line DSL
 
@@ -18,7 +18,7 @@ The command line DSL lets you script TODO actions.
 The todo list has only three options
 
 -h, -help, --help
-: Show the main help page with a list of topics. This is an alias for envoking the help verb.
+: Show the main help page with a list of topics. This is an alias for invoking the help verb.
 
 -version
 : display the version of the program. This is an alias for envoking the version verb
@@ -32,7 +32,7 @@ The TUI is menu driven and interactive. It has a top level menu that shows `add`
 
 Menu items that don't apply are greyed out (example you can't check or uncheck a TODO item if the list is empty). 
 
-The status bar at the bottom of the screen shows a count of items in the toodo list, the number checked and the number unchecked.
+The status bar at the bottom of the screen shows a count of items in the todo list, the number checked and the number unchecked.
 
 The space bar will toggle the checked state of the item. A `/` will let you search across items centering the item in the window. `n` will find the next match for the previous search term. `escape` gets you how of search mode. The status bar is replace by the search process when while searching and when search mode has ended it is returned to the original status bar display total items, count of items checked, count of items unchecked. 
 
@@ -40,7 +40,7 @@ When you edit an item the whole item and it's children items are loaded into a t
 
 The when you've exited your editor, the updated version of the TODO item is shown as a diff with a prompt y/n prompt, `update? y/n`. A "y" or "yes" will update the TODO.md file with the change. A "n" will discard the changes.
 
-To remove an item from the TODO list in interactive mode, "edit" the item. While you your editor delete all the content and save it as an empty buffer. If the editor returns an empty buffer the prompt will be `delete? y/n`. A "y" or "yes" will delete the item from the TODO.md, an "n" will leave it unchanged. " item 
+To remove an item from the TODO list in interactive mode, "edit" the item. While you your editor delete all the content and save it as an empty buffer. If the editor returns an empty buffer the prompt will be `delete? y/n`. A "y" or "yes" will delete the item from the TODO.md, an "n" will leave it unchanged.
 If editing an item will let you remove the item by deleting all its text and saving the buffer empty.
 
 ## Synchronizing with GitHub issues
@@ -64,7 +64,7 @@ To run the synchronization process you do `todo sync` in the GitHub repository r
 
 ## GitHub
 
-- [ ] issue #1 Prototype the TODO list concept.
+- [ ] issue #1 Prototype the todo cli
       The prototype should contain both a command line DSL and a TUI when completed.
 
 ```
