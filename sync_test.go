@@ -821,3 +821,141 @@ func TestSyncAGitHubHeadingInTheFileMeansNoOriginLookup(t *testing.T) {
 	}
 	e.expectFile("## GitHub a/b\n")
 }
+
+// apiCalls returns the recorded gh calls that are not the preflight's auth
+// checks: what a sync asked of GitHub.
+func (e *env) otherCalls() []string {
+	e.t.Helper()
+	var out []string
+	for _, c := range e.gh.Calls(e.t) {
+		if c[0] != "auth" {
+			out = append(out, strings.Join(c, " "))
+		}
+	}
+	return out
+}
+
+func scopes(list string) string {
+	return "HTTP/2.0 200 OK\r\nX-Oauth-Scopes: " + list + "\r\n\r\n{}"
+}
+
+func TestSyncProjectItemsMustNameTheirRepository(t *testing.T) {
+	for _, tt := range []struct {
+		name, src string
+		line      int
+	}{
+		{"bare number", "## Project org/6\n- [ ] issue #4 x\n", 2},
+		{"bare new", "# Notes\n\n## Project org/6\n\n- [ ] issue #? a new one\n", 5},
+		{"named but new with no title", "## Project org/6\n- [ ] issue o/r#4 fine\n- [ ] issue o/r#?\n", 3},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e := setup(t, tt.src)
+			e.gh.On(t, "api_user", scopes("project, repo"), "", 0)
+			_, err := e.sync("")
+			var pe *ParseError
+			if !errors.As(err, &pe) || pe.Line != tt.line {
+				t.Fatalf("err = %v, want *ParseError at line %d", err, tt.line)
+			}
+			if tt.name == "bare number" && !strings.Contains(pe.Msg, "OWNER/REPO#4") {
+				t.Errorf("message %q should show the form to write", pe.Msg)
+			}
+			e.expectFile(tt.src)
+			if c := e.otherCalls(); len(c) != 0 {
+				t.Errorf("a data error must come before any call: %q", c)
+			}
+		})
+	}
+}
+
+func TestSyncBareReferencesUnderAGitHubHeadingStillWork(t *testing.T) {
+	e := setup(t, "## GitHub a/b\n- [ ] issue #1 x\n\n## Project org/6\n- [ ] issue o/r#4 y\n")
+	e.list(open(1, "x", ""))
+	e.gh.On(t, "api_user", scopes("project, repo"), "", 0)
+	if _, err := e.sync(""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSyncProjectHeadingNeedsTheProjectScope(t *testing.T) {
+	const src = "## GitHub a/b\n- [ ] issue #1 x\n\n## Project org/6\n- [ ] issue o/r#4 y\n"
+	t.Run("missing", func(t *testing.T) {
+		e := setup(t, src)
+		e.gh.On(t, "api_user", scopes("admin:public_key, gist, read:org, repo"), "", 0)
+		_, err := e.sync("")
+		if !errors.Is(err, github.ErrMissingScope) {
+			t.Fatalf("err = %v, want ErrMissingScope", err)
+		}
+		if !strings.Contains(err.Error(), "gh auth refresh -s project") {
+			t.Errorf("message %q lacks the hint", err)
+		}
+		e.expectFile(src)
+		if c := e.otherCalls(); len(c) != 1 || c[0] != "api user --include" {
+			t.Errorf("calls = %q, want only the scope check (nothing read or sent before it)", c)
+		}
+	})
+	t.Run("read:project is enough to read", func(t *testing.T) {
+		e := setup(t, src)
+		e.list(open(1, "x", ""))
+		e.gh.On(t, "api_user", scopes("read:project, repo"), "", 0)
+		if _, err := e.sync(""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("checked once for two Project headings", func(t *testing.T) {
+		e := setup(t, "## Project org/6\n\n## Project org/3 @me\n")
+		e.gh.On(t, "api_user", scopes("project"), "", 0)
+		if _, err := e.sync(""); err != nil {
+			t.Fatal(err)
+		}
+		if c := e.otherCalls(); len(c) != 1 {
+			t.Errorf("calls = %q, want one scope check", c)
+		}
+	})
+}
+
+func TestSyncCreatingUnderAProjectNeedsTheWriteScope(t *testing.T) {
+	const src = "## Project org/6\n- [ ] issue o/r#? new thing\n"
+	t.Run("read:project is not enough", func(t *testing.T) {
+		e := setup(t, src)
+		e.gh.On(t, "api_user", scopes("read:project, repo"), "", 0)
+		_, err := e.sync("")
+		if !errors.Is(err, github.ErrMissingScope) {
+			t.Fatalf("err = %v, want ErrMissingScope", err)
+		}
+		e.expectFile(src)
+		if c := e.otherCalls(); len(c) != 1 {
+			t.Errorf("calls = %q", c)
+		}
+	})
+	t.Run("project is enough", func(t *testing.T) {
+		e := setup(t, src)
+		e.gh.On(t, "api_user", scopes("project, repo"), "", 0)
+		if _, err := e.sync(""); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestSyncWithoutAProjectHeadingNeverAsksAboutScopes(t *testing.T) {
+	e := setup(t, "## GitHub a/b\n- [ ] issue #1 x\n")
+	e.list(open(1, "x", ""))
+	if _, err := e.sync(""); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range e.otherCalls() {
+		if strings.HasPrefix(c, "api") {
+			t.Errorf("unneeded scope check: %q", c)
+		}
+	}
+}
+
+func TestSyncScopeCheckFailureIsACommandFailureAndChangesNothing(t *testing.T) {
+	const src = "## Project org/6\n"
+	e := setup(t, src)
+	e.gh.On(t, "api_user", "", "HTTP 502", 1)
+	_, err := e.sync("")
+	if !errors.Is(err, github.ErrCommand) {
+		t.Fatalf("err = %v, want ErrCommand", err)
+	}
+	e.expectFile(src)
+}

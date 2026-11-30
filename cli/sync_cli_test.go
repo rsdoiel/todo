@@ -136,6 +136,29 @@ func TestSyncThroughTheCLI(t *testing.T) {
 			t.Errorf("stdout = %q", out)
 		}
 	})
+	t.Run("65: a Project item that names no repository", func(t *testing.T) {
+		const src = "## Project org/6\n- [ ] issue #4 x\n"
+		p := newProject(t, src)
+		code, _, errOut := p.run("", "sync")
+		if code != 65 || !strings.Contains(errOut, "line 2") || !strings.Contains(errOut, "OWNER/REPO#4") {
+			t.Fatalf("exit = %d, stderr %q", code, errOut)
+		}
+		if p.todo() != src {
+			t.Errorf("TODO.md changed")
+		}
+	})
+	t.Run("69: the gh token lacks the project scope", func(t *testing.T) {
+		const src = "## Project org/6\n"
+		p := newProject(t, src)
+		p.gh.On(t, "api_user", "HTTP/2.0 200 OK\r\nX-Oauth-Scopes: repo, read:org\r\n\r\n{}", "", 0)
+		code, _, errOut := p.run("", "sync")
+		if code != 69 || !strings.Contains(errOut, "gh auth refresh -s project") || strings.Count(errOut, "\n") != 1 {
+			t.Fatalf("exit = %d, stderr %q", code, errOut)
+		}
+		if p.todo() != src {
+			t.Errorf("TODO.md changed")
+		}
+	})
 	t.Run("65: malformed heading", func(t *testing.T) {
 		const src = "## GitHub nonsense words\n"
 		p := newProject(t, src)

@@ -119,9 +119,14 @@ func (s *Syncer) Run() (Summary, error) {
 	if err != nil {
 		return s.sum, fmt.Errorf("%s: %w", FileName, err)
 	}
-	repos, err := s.resolve(doc)
+	repos, needs, err := s.resolve(doc)
 	if err != nil {
 		return s.sum, err
+	}
+	if needs.read {
+		if err := s.Client.ProjectAccess(needs.write); err != nil {
+			return s.sum, err
+		}
 	}
 
 	save := func() error {
@@ -178,33 +183,64 @@ func (s *Syncer) report() {
 	}
 }
 
-// resolve checks every GitHub heading's items and finds its repository before
-// anything is sent, so a bad file or a missing origin changes nothing.
-func (s *Syncer) resolve(doc *Doc) (map[*Section]string, error) {
+// projectNeeds says what a file asks of the gh token: read access when it has a
+// Project heading, write access when an item under one is to be created.
+type projectNeeds struct{ read, write bool }
+
+// resolve checks every GitHub and Project heading's items and finds each
+// GitHub heading's repository before anything is sent, so a bad file or a
+// missing origin changes nothing. An item under a Project heading must name its
+// repository, because a project spans several, and an `issue #?` item needs a
+// title wherever it is.
+func (s *Syncer) resolve(doc *Doc) (map[*Section]string, projectNeeds, error) {
 	repos := map[*Section]string{}
+	var needs projectNeeds
 	origin := ""
 	for _, sec := range doc.Sections() {
-		if sec.Source.Kind != SourceGitHub {
+		switch sec.Source.Kind {
+		case SourceProject:
+			needs.read = true
+		case SourceGitHub:
+		default:
 			continue
 		}
 		for _, it := range sec.Items {
-			if it.Ref != nil && it.Ref.New && it.Title == "" {
-				return nil, fmt.Errorf("%s: %w", FileName, &ParseError{Line: it.Line, Msg: "issue #? needs a title"})
+			if it.Ref == nil {
+				continue
 			}
+			if sec.Source.Kind == SourceProject {
+				if it.Ref.Repo == "" {
+					want := "issue OWNER/REPO#?"
+					if !it.Ref.New {
+						want = fmt.Sprintf("issue OWNER/REPO#%d", it.Ref.Number)
+					}
+					return nil, needs, fmt.Errorf("%s: %w", FileName, &ParseError{Line: it.Line,
+						Msg: fmt.Sprintf("under \"## Project\" an item must name its repository, as %q", want)})
+				}
+				if it.Ref.New {
+					needs.write = true
+				}
+			}
+			if it.Ref.New && it.Title == "" {
+				return nil, needs, fmt.Errorf("%s: %w", FileName, &ParseError{Line: it.Line, Msg: "issue #? needs a title"})
+			}
+		}
+		if sec.Source.Kind == SourceProject {
+			continue
 		}
 		repo := sec.Source.Repo
 		if repo == "" {
 			if origin == "" {
 				var err error
 				if _, origin, err = s.Origin(s.Dir); err != nil {
-					return nil, err
+					return nil, needs, err
 				}
 			}
 			repo = origin
 		}
 		repos[sec] = repo
 	}
-	return repos, nil
+	return repos, needs, nil
 }
 
 type pendingClose struct {

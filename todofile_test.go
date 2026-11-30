@@ -419,3 +419,25 @@ func TestAddSectionThenAppendMakesAnOrdinarySection(t *testing.T) {
 		t.Fatalf("re-parse: %d sections, want the preamble and GitHub with two items", len(again))
 	}
 }
+
+func TestItemsUnderAProjectHeading(t *testing.T) {
+	src := "## Project org/6\n- [ ] issue o/r#7 named\n- [x] issue o/r#? new one\n- [ ] issue #4 bare\n- [ ] a plain note\n"
+	items := mustParse(t, src).Sections()[1].Items
+	if len(items) != 4 {
+		t.Fatalf("items = %d", len(items))
+	}
+	if r := items[0].Ref; r == nil || *r != (Ref{Repo: "o/r", Number: 7}) || items[0].Title != "named" {
+		t.Errorf("named = %+v %q", r, items[0].Title)
+	}
+	if r := items[1].Ref; r == nil || *r != (Ref{Repo: "o/r", New: true}) {
+		t.Errorf("new = %+v", r)
+	}
+	// A bare reference parses; sync, which knows it is under a Project
+	// heading, is what refuses it.
+	if r := items[2].Ref; r == nil || *r != (Ref{Number: 4}) {
+		t.Errorf("bare = %+v", r)
+	}
+	if items[3].Ref != nil {
+		t.Errorf("plain note has a ref: %+v", items[3].Ref)
+	}
+}
