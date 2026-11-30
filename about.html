@@ -20,14 +20,11 @@
 </nav>
 <section id="main-content">
 <h1 id="about-this-software">About this software</h1>
-<h2 id="todo-0.0.1">todo 0.0.1</h2>
-<p>First prototype. <code>todo sync</code> synchronizes a Markdown
-TODO.md with GitHub issues through the gh cli: it adds open issues,
-updates items from GitHub, checks items whose issue was closed, closes
-the issue of a checked item after an optional closing comment, and
-creates issues from <code>issue #?</code> items. Exit status follows the
-workspace convention. Project headings, the other verbs, the TUI and the
-configuration file are not in this version.</p>
+<h2 id="todo-0.0.2">todo 0.0.2</h2>
+<p><code>todo sync</code> adds a plain <code>## GitHub</code> heading,
+with the repository’s open issues under it, to a TODO.md that has none,
+when the directory is a git repository whose origin is on github.com.
+Elsewhere it leaves the file alone.</p>
 <h2 id="authors">Authors</h2>
 <ul>
 <li><a href="0000-0003-0900-6903">R. S. Doiel</a></li>

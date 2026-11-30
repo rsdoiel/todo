@@ -37,10 +37,10 @@
     "jq, zip and the GitHub CLI (gh), to cut a release",
     "Bash or PowerShell"
   ],
-  "version": "0.0.1",
+  "version": "0.0.2",
   "developmentStatus": "wip",
   "issueTracker": "https://github.com/rsdoiel/todo/issues",
-  "releaseNotes": "First prototype. `todo sync` synchronizes a Markdown TODO.md with GitHub issues through the gh cli: it adds open issues, updates items from GitHub, checks items whose issue was closed, closes the issue of a checked item after an optional closing comment, and creates issues from `issue #?` items. Exit status follows the workspace convention. Project headings, the other verbs, the TUI and the configuration file are not in this version.",
+  "releaseNotes": "`todo sync` adds a plain `## GitHub` heading, with the repository's open issues under it, to a TODO.md that has none, when the directory is a git repository whose origin is on github.com. Elsewhere it leaves the file alone.",
   "copyrightYear": 2026,
   "copyrightHolder": "R. S. Doiel"
 }

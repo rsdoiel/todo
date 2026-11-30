@@ -10,7 +10,7 @@ authors:
 
 
 repository_code: https://github.com/rsdoiel/todo
-version: 0.0.1
+version: 0.0.2
 license_url: https://www.gnu.org/licenses/agpl-3.0.txt
 
 programming_language:
@@ -27,9 +27,9 @@ date_released: 2026-11-30
 About this software
 ===================
 
-## todo 0.0.1
+## todo 0.0.2
 
-First prototype. `todo sync` synchronizes a Markdown TODO.md with GitHub issues through the gh cli: it adds open issues, updates items from GitHub, checks items whose issue was closed, closes the issue of a checked item after an optional closing comment, and creates issues from `issue #?` items. Exit status follows the workspace convention. Project headings, the other verbs, the TUI and the configuration file are not in this version.
+`todo sync` adds a plain `## GitHub` heading, with the repository's open issues under it, to a TODO.md that has none, when the directory is a git repository whose origin is on github.com. Elsewhere it leaves the file alone.
 
 ## Authors
 

@@ -2,7 +2,7 @@
 title: todo-help
 section: 7
 header: user manual
-footer: version 0.0.1 0a3f779
+footer: version 0.0.2 787935c
 date: 2026-11-30
 author: R. S. Doiel
 ---

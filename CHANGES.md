@@ -1,7 +1,7 @@
 
 # Change log
 
-## Unreleased
+## v0.0.2, 2026-11-30
 
 - `todo sync` adds a plain `## GitHub` heading to a `TODO.md` that has none, with the repository's open issues under it, when the directory is a git repository whose `origin` is on github.com. Anywhere else it leaves the file alone. Before, only a missing `TODO.md` got the heading.
 
