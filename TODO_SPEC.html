@@ -89,17 +89,28 @@ it, so one file can hold several repositories.
 With no repository, the repository is taken from the <code>origin</code>
 remote of the git repository in the current directory.
 </dd>
-<dt><code>## Project OWNER #N</code></dt>
+<dt><code>## Project OWNER/N</code></dt>
 <dd>
-The GitHub Project
-<code>https://github.com/orgs/OWNER/projects/N</code>. For example
-<code>## Project caltechlibrary #6</code> is
+Project number N of OWNER, a user or an organization. For example
+<code>## Project caltechlibrary/6</code> is
 <code>https://github.com/orgs/caltechlibrary/projects/6</code>. Items
-under it use the <code>issue OWNER/REPO#N</code> form. Not synchronized
-in v0.0.1: <code>todo sync</code> skips the heading with a warning on
-standard error and leaves its items alone.
+under it use the <code>issue OWNER/REPO#N</code> form.
+</dd>
+<dt><code>## Project OWNER/N @ASSIGNEE</code></dt>
+<dd>
+The same project, limited to issues assigned to ASSIGNEE, a GitHub login
+written with a leading <code>@</code>, or <code>@me</code> for whoever
+is logged in to <code>gh</code>. For example
+<code>## Project caltechlibrary/6 @rsdoiel</code>. The limit decides
+which issues are added (see Project headings); it does not stop an item
+already in the file from being synchronized.
 </dd>
 </dl>
+<p>The older spelling <code>## Project OWNER #N</code> is not accepted.
+A heading that begins with the word <code>Project</code> and is not one
+of the two forms above is malformed (exit 65), as is a
+<code>## GitHub</code> heading that is not one of the two forms in its
+section.</p>
 <p>Items under any other heading, or before the first heading, are
 local. Local items are never sent to or changed from GitHub.</p>
 <h2 id="what-is-synchronized">What is synchronized</h2>
@@ -127,8 +138,9 @@ issues under it. Anywhere else (not a git repository, no
 <code>origin</code>, an <code>origin</code> on another host, no open
 issues) it does nothing and says nothing: the file is a plain list. A
 file that has a <code>## GitHub</code> heading, whatever repository it
-names, never gets a second one. For each <code>GitHub</code> and
-<code>Project</code> heading, in file order:</p>
+names, never gets a second one.</p>
+<p>For each <code>GitHub</code> and <code>Project</code> heading, in
+file order:</p>
 <ol type="1">
 <li><strong>Fetch.</strong> Retrieve the open issues for the heading
 with <code>gh</code>.</li>
@@ -164,6 +176,74 @@ The file is written through a temporary file and a rename. A created
 issue’s number is written to the file as soon as the issue exists, so a
 later failure cannot lose it. One line of counts (added, updated,
 checked, closed, created, failed) is written to standard output.</p>
+<h3 id="project-headings">Project headings</h3>
+<p>A <code>## Project OWNER/N</code> heading is synchronized by the same
+six steps, with these differences.</p>
+<ul>
+<li><strong>Items name their repository.</strong> A project spans
+repositories, so every item under the heading uses
+<code>issue OWNER/REPO#N</code>, or <code>issue OWNER/REPO#?</code> to
+create one. A bare <code>issue #N</code> or <code>issue #?</code> under
+a Project heading names no repository and is malformed (exit 65, with
+the line number); nothing is sent to GitHub.</li>
+<li><strong>Fetch.</strong> The issues of the project are listed with
+<code>gh project item-list N --owner OWNER --format json --limit 1000 --query "is:issue is:open"</code>,
+with <code>assignee:LOGIN</code> added to the query when the heading
+names an assignee (<code>@me</code> is passed as
+<code>assignee:@me</code>). The query does the work of choosing open
+issues, because a project item carries no open or closed state. Each
+item gives the issue’s repository (<code>content.repository</code>,
+<code>OWNER/REPO</code>), number, title and body, which are the same as
+<code>gh issue view</code> gives, so no further call is needed for an
+open issue. An item whose <code>content.type</code> is not
+<code>Issue</code> (a pull request, a draft item) is dropped, whatever
+the query returned. Issues are matched by repository and number
+together, since two repositories in one project can both have an issue
+36. If the count the project reports (<code>totalCount</code>) is larger
+than the items returned, the list was cut short and the heading fails
+with a message, never a partial sync. A heading with an assignee makes
+the call twice, once as above for every open issue of the project and
+once with <code>assignee:LOGIN</code> added; the first list is what
+items are synchronized against, the second decides what is added. A
+failed list skips that heading, counts a failure, and the other headings
+go on.</li>
+<li><strong>Add.</strong> An open issue in the list (the assignee’s, for
+an assignee heading) with no item under the heading, matched by
+<code>OWNER/REPO#N</code>, is added as
+<code>- [ ] issue OWNER/REPO#N Title</code> with its body, ordered by
+repository and then number.</li>
+<li><strong>Update, Check, Close.</strong> As for a <code>GitHub</code>
+heading, against the project’s list of every open issue (so an assignee
+never freezes an item that is already in the file: an open issue
+assigned to someone else is still updated, and closed when its item is
+checked). An unchecked item whose issue is not in that list is looked up
+by number with <code>gh issue view -R OWNER/REPO</code> to find out
+whether it was closed. A checked item whose issue is not in the list is
+left alone and not looked up: the issue is closed, or has left the
+project.</li>
+<li><strong>Create.</strong> An item written
+<code>issue OWNER/REPO#?</code> creates the issue in OWNER/REPO with
+<code>gh issue create</code>, adds it to the project with
+<code>gh project item-add N --owner OWNER --url URL</code>, and the
+<code>?</code> is replaced with the number. The number is written to the
+file as soon as the issue exists. If adding to the project fails, the
+issue exists and the number is kept; the failure is counted, and the
+next sync treats the item as any other synchronized item (it is looked
+up by number) and does not add the issue to the project again.</li>
+<li><strong>Token scope.</strong> Listing a project needs the
+<code>read:project</code> scope (or <code>project</code>) on the
+<code>gh</code> token, and adding an item needs <code>project</code>.
+<code>gh</code> reports the scopes of the token in the
+<code>X-OAuth-Scopes</code> header of an API response, so
+<code>todo sync</code> checks the scope before it reads or changes
+anything, and only when the file has a <code>## Project</code> heading
+(the write scope only when an item under one is written
+<code>issue OWNER/REPO#?</code>). A missing scope is exit 69 and the
+message says to run <code>gh auth refresh -s project</code>;
+<code>TODO.md</code> is not touched.</li>
+<li><strong>Several headings.</strong> The same issue may appear under
+more than one heading. Each heading is synchronized on its own.</li>
+</ul>
 <h3 id="closing-an-issue">Closing an issue</h3>
 <p>Before closing an issue, <code>todo sync</code> writes the issue’s
 number, title and body to standard output, then the prompt
@@ -277,7 +357,8 @@ argument count.</td>
 <td><code>data</code></td>
 <td><code>TODO.md</code> is malformed, for example a
 <code>## GitHub</code> or <code>## Project</code> heading that does not
-parse.</td>
+parse, an item under a <code>## Project</code> heading that names no
+repository, or an <code>issue #?</code> item with no title.</td>
 </tr>
 <tr>
 <td>66</td>
@@ -290,7 +371,9 @@ heading has no <code>origin</code> remote to name the repository.</td>
 <td>69</td>
 <td><code>unavailable</code></td>
 <td><code>gh</code> is not installed, <code>gh</code> is not
-authenticated, or GitHub cannot be reached.</td>
+authenticated, GitHub cannot be reached, or the <code>gh</code> token
+lacks the <code>project</code> scope that a <code>## Project</code>
+heading needs.</td>
 </tr>
 <tr>
 <td>70</td>
@@ -301,7 +384,9 @@ authenticated, or GitHub cannot be reached.</td>
 <td>74</td>
 <td><code>io</code></td>
 <td>A read or write failed part way, including a <code>gh</code> call
-that fails during a sync.</td>
+that fails during a sync, and an issue created under a
+<code>## Project</code> heading that could not be added to its project
+(the issue and its number are kept).</td>
 </tr>
 <tr>
 <td>78</td>
@@ -316,9 +401,11 @@ that fails during a sync.</td>
 name, for example <code>todo: gh is not installed</code>.</li>
 <li>The message says which case it is: <code>gh</code> not installed,
 <code>gh</code> not authenticated (with a hint to run
-<code>gh auth login</code>), or GitHub unreachable or the login no
-longer valid. All three exit 69. A <code>gh</code> call that does not
-finish in 60 seconds counts as unreachable.</li>
+<code>gh auth login</code>), GitHub unreachable or the login no longer
+valid, or the token missing a project scope (with a hint to run
+<code>gh auth refresh -s project</code>). All four exit 69. A
+<code>gh</code> call that does not finish in 60 seconds counts as
+unreachable.</li>
 <li>Errors are classified where they happen, with wrapped sentinel
 errors. <code>gh</code> not installed is found with
 <code>exec.LookPath</code>, and not authenticated with

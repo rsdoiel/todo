@@ -29,7 +29,7 @@ About this software
 
 ## todo 0.0.2
 
-`todo sync` adds a plain `## GitHub` heading, with the repository's open issues under it, to a TODO.md that has none, when the directory is a git repository whose origin is on github.com. Elsewhere it leaves the file alone.
+`todo sync` synchronizes `## Project OWNER/N [@ASSIGNEE]` headings (the open issues of a GitHub Project, optionally only those assigned to a person), including creating issues under them and adding them to the project; it needs the project scope on the gh token. It also adds a plain `## GitHub` heading, with the repository's open issues under it, to a TODO.md that has none, when the directory is a git repository whose origin is on github.com.
 
 ## Authors
 

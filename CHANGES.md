@@ -3,6 +3,10 @@
 
 ## v0.0.2, 2026-11-30
 
+- `## Project OWNER/N` headings are synchronized. They work like a `## GitHub` heading, for the open issues of a GitHub Project (a user's or an organization's), with the same add, update, check, close and create steps. Because a project spans repositories, an item names its repository: `issue OWNER/REPO#N`, or `issue OWNER/REPO#?` to create one. A bare `issue #N` under a Project heading is a data error (exit 65). Pull requests and draft items of a project are never added.
+- `## Project OWNER/N @ASSIGNEE` (a GitHub login, or `@me`) adds only the issues assigned to that person. An item already in the file is still synchronized, whoever the issue is assigned to; `todo sync` reads the project's open issues once for them and once for the assignee.
+- Creating an issue under a Project heading also adds it to the project. If the add fails the issue and its number are kept, the failure is counted (exit 74) and the issue is not added to the project again.
+- Project headings need the `project` scope on the `gh` token (`read:project` is enough to read). `todo sync` checks it, from the token's `X-OAuth-Scopes`, before it reads or changes anything, and a missing scope is exit 69 with the hint `gh auth refresh -s project`. The older spelling `## Project OWNER #N` is not accepted.
 - `todo sync` adds a plain `## GitHub` heading to a `TODO.md` that has none, with the repository's open issues under it, when the directory is a git repository whose `origin` is on github.com. Anywhere else it leaves the file alone. Before, only a missing `TODO.md` got the heading.
 
 ## v0.0.1, 2026-11-30

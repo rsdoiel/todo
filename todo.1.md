@@ -2,7 +2,7 @@
 title: todo
 section: 1
 header: user manual
-footer: version 0.0.2 787935c
+footer: version 0.0.2 3feba0f
 date: 2026-11-30
 author: R. S. Doiel
 ---
@@ -20,7 +20,8 @@ todo help [TOPIC]
 # DESCRIPTION
 
 todo keeps a Markdown TODO.md list and synchronizes the items under its
-"## GitHub" headings with GitHub issues, using the gh command line tool.
+"## GitHub" and "## Project" headings with the issues of a GitHub repository or
+a GitHub Project, using the gh command line tool.
 Run it in the directory that holds TODO.md.
 
 # VERBS
@@ -56,14 +57,15 @@ VISUAL, EDITOR
 : success; a sync that changes nothing is 0
 
 1 (negative)
-: the command ran correctly and the answer is no; nothing in v0.0.1 returns it
+: the command ran correctly and the answer is no; nothing in this version returns it
 
 2 (usage)
 : bad command line, nothing attempted: unknown verb or option, wrong argument count
 
 65 (data)
 : TODO.md is malformed, for example a "## GitHub" or "## Project" heading that
-  does not parse, or an "issue #?" item with no title
+  does not parse, an item under a "## Project" heading that names no repository,
+  or an "issue #?" item with no title
 
 66 (no_input)
 : TODO.md is missing and sync cannot create it (or has no open issues to create
@@ -71,16 +73,18 @@ VISUAL, EDITOR
   repository
 
 69 (unavailable)
-: gh is not installed, gh is not authenticated, or GitHub cannot be reached;
-  the message says which
+: gh is not installed, gh is not authenticated, GitHub cannot be reached, or
+  the gh token lacks the project scope a "## Project" heading needs; the
+  message says which
 
 70 (internal)
 : a bug, or an error nothing classified
 
 74 (io)
-: a read or write failed part way, including a gh call that fails during a sync;
-  the sync finishes what it can, writes TODO.md, prints the counts and exits
-  with the class of the first failure
+: a read or write failed part way, including a gh call that fails during a sync
+  and an issue that was created but could not be added to its project (the
+  issue and its number are kept); the sync finishes what it can, writes
+  TODO.md, prints the counts and exits with the class of the first failure
 
 78 (config)
-: the configuration file is present but wrong; v0.0.1 reads none
+: the configuration file is present but wrong; this version reads none

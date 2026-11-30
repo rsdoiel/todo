@@ -40,7 +40,7 @@
   "version": "0.0.2",
   "developmentStatus": "wip",
   "issueTracker": "https://github.com/rsdoiel/todo/issues",
-  "releaseNotes": "`todo sync` adds a plain `## GitHub` heading, with the repository's open issues under it, to a TODO.md that has none, when the directory is a git repository whose origin is on github.com. Elsewhere it leaves the file alone.",
+  "releaseNotes": "`todo sync` synchronizes `## Project OWNER/N [@ASSIGNEE]` headings (the open issues of a GitHub Project, optionally only those assigned to a person), including creating issues under them and adding them to the project; it needs the project scope on the gh token. It also adds a plain `## GitHub` heading, with the repository's open issues under it, to a TODO.md that has none, when the directory is a git repository whose origin is on github.com.",
   "copyrightYear": 2026,
   "copyrightHolder": "R. S. Doiel"
 }

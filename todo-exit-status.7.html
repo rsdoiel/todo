@@ -32,7 +32,7 @@ success; a sync that changes nothing is 0
 </dd>
 <dt>1 (negative)</dt>
 <dd>
-the command ran correctly and the answer is no; nothing in v0.0.1
+the command ran correctly and the answer is no; nothing in this version
 returns it
 </dd>
 <dt>2 (usage)</dt>
@@ -43,7 +43,8 @@ argument count
 <dt>65 (data)</dt>
 <dd>
 TODO.md is malformed, for example a “## GitHub” or “## Project” heading
-that does not parse, or an “issue #?” item with no title
+that does not parse, an item under a “## Project” heading that names no
+repository, or an “issue #?” item with no title
 </dd>
 <dt>66 (no_input)</dt>
 <dd>
@@ -53,8 +54,9 @@ name the repository
 </dd>
 <dt>69 (unavailable)</dt>
 <dd>
-gh is not installed, gh is not authenticated, or GitHub cannot be
-reached; the message says which
+gh is not installed, gh is not authenticated, GitHub cannot be reached,
+or the gh token lacks the project scope a “## Project” heading needs;
+the message says which
 </dd>
 <dt>70 (internal)</dt>
 <dd>
@@ -63,12 +65,14 @@ a bug, or an error nothing classified
 <dt>74 (io)</dt>
 <dd>
 a read or write failed part way, including a gh call that fails during a
-sync; the sync finishes what it can, writes TODO.md, prints the counts
-and exits with the class of the first failure
+sync and an issue that was created but could not be added to its project
+(the issue and its number are kept); the sync finishes what it can,
+writes TODO.md, prints the counts and exits with the class of the first
+failure
 </dd>
 <dt>78 (config)</dt>
 <dd>
-the configuration file is present but wrong; v0.0.1 reads none
+the configuration file is present but wrong; this version reads none
 </dd>
 </dl>
 </section>

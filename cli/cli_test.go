@@ -235,3 +235,31 @@ func TestHelpPagesStartWithManPageFrontMatter(t *testing.T) {
 		}
 	}
 }
+
+func TestHelpDescribesProjectHeadings(t *testing.T) {
+	_, sync, _ := run(t, "help", "sync")
+	for _, s := range []string{
+		"## Project OWNER/N", "@ASSIGNEE", "@me", "issue OWNER/REPO#N", "issue OWNER/REPO#?",
+		"gh project item-add", "gh auth refresh -s project", "read:project",
+	} {
+		if !strings.Contains(sync, s) {
+			t.Errorf("help sync lacks %q", s)
+		}
+	}
+	for _, s := range []string{"skipped", "not supported", "OWNER #N"} {
+		if strings.Contains(sync, s) {
+			t.Errorf("help sync still says %q", s)
+		}
+	}
+	_, index, _ := run(t, "help")
+	if !strings.Contains(index, "Project") {
+		t.Errorf("the index does not mention Project headings")
+	}
+	// The exit-status table names the new Project cases.
+	_, table, _ := run(t, "help", "exit-status")
+	for _, s := range []string{"names no repository", "project scope", "created but could not be added"} {
+		if !strings.Contains(table, s) {
+			t.Errorf("exit-status lacks %q", s)
+		}
+	}
+}

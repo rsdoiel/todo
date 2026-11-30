@@ -15,14 +15,15 @@ const exitStatusTable = `0 (ok)
 : success; a sync that changes nothing is 0
 
 1 (negative)
-: the command ran correctly and the answer is no; nothing in v0.0.1 returns it
+: the command ran correctly and the answer is no; nothing in this version returns it
 
 2 (usage)
 : bad command line, nothing attempted: unknown verb or option, wrong argument count
 
 65 (data)
 : TODO.md is malformed, for example a "## GitHub" or "## Project" heading that
-  does not parse, or an "issue #?" item with no title
+  does not parse, an item under a "## Project" heading that names no repository,
+  or an "issue #?" item with no title
 
 66 (no_input)
 : TODO.md is missing and sync cannot create it (or has no open issues to create
@@ -30,19 +31,21 @@ const exitStatusTable = `0 (ok)
   repository
 
 69 (unavailable)
-: gh is not installed, gh is not authenticated, or GitHub cannot be reached;
-  the message says which
+: gh is not installed, gh is not authenticated, GitHub cannot be reached, or
+  the gh token lacks the project scope a "## Project" heading needs; the
+  message says which
 
 70 (internal)
 : a bug, or an error nothing classified
 
 74 (io)
-: a read or write failed part way, including a gh call that fails during a sync;
-  the sync finishes what it can, writes TODO.md, prints the counts and exits
-  with the class of the first failure
+: a read or write failed part way, including a gh call that fails during a sync
+  and an issue that was created but could not be added to its project (the
+  issue and its number are kept); the sync finishes what it can, writes
+  TODO.md, prints the counts and exits with the class of the first failure
 
 78 (config)
-: the configuration file is present but wrong; v0.0.1 reads none
+: the configuration file is present but wrong; this version reads none
 `
 
 const indexHelp = `---
@@ -67,7 +70,8 @@ todo help [TOPIC]
 # DESCRIPTION
 
 todo keeps a Markdown TODO.md list and synchronizes the items under its
-"## GitHub" headings with GitHub issues, using the gh command line tool.
+"## GitHub" and "## Project" headings with the issues of a GitHub repository or
+a GitHub Project, using the gh command line tool.
 Run it in the directory that holds TODO.md.
 
 # VERBS
@@ -137,9 +141,8 @@ For each "## GitHub [OWNER/REPO]" heading, in file order (a plain
    in its place.
 
 Items that are not "issue" items, and everything under any other heading, are
-local notes and are never changed. "## Project" headings are skipped with a
-warning in v0.0.1. Only open issues are added; labels and comments are not
-synchronized.
+local notes and are never changed. Only open issues are added; labels and
+comments are not synchronized.
 
 If TODO.md has no "## GitHub" heading, the directory is a git repository whose
 origin is on github.com, and that repository has open issues, a plain
@@ -148,6 +151,26 @@ Anywhere else nothing is added.
 
 gh is checked before TODO.md is read, so a missing or logged out gh leaves the
 file as it was.
+
+# PROJECT HEADINGS
+
+"## Project OWNER/N" synchronizes project number N of OWNER, a user or an
+organization, for example "## Project caltechlibrary/6". With an assignee,
+"## Project OWNER/N @ASSIGNEE" (a GitHub login, or @me), only the issues
+assigned to that person are added; an item already in the file is still
+synchronized, whoever it is assigned to.
+
+A project spans repositories, so each item names its repository:
+"issue OWNER/REPO#N", or "issue OWNER/REPO#?" to create one. A bare
+"issue #N" under a Project heading is an error (exit 65). The six steps above
+apply. Creating an issue under a Project heading also adds it to the project
+(gh project item-add); if the add fails, the issue and its number are kept, the
+failure is counted, and the issue is not added to the project again. Pull
+requests and draft items of a project are never added.
+
+Project headings need the project scope on the gh token: read:project (or
+project) to read, project to create. Add it with "gh auth refresh -s project".
+Sync checks before it reads anything and exits 69 if it is missing.
 
 # CLOSING AN ISSUE
 

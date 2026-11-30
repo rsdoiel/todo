@@ -22,6 +22,30 @@
 <h1 id="change-log">Change log</h1>
 <h2 id="v0.0.2-2026-11-30">v0.0.2, 2026-11-30</h2>
 <ul>
+<li><code>## Project OWNER/N</code> headings are synchronized. They work
+like a <code>## GitHub</code> heading, for the open issues of a GitHub
+Project (a user’s or an organization’s), with the same add, update,
+check, close and create steps. Because a project spans repositories, an
+item names its repository: <code>issue OWNER/REPO#N</code>, or
+<code>issue OWNER/REPO#?</code> to create one. A bare
+<code>issue #N</code> under a Project heading is a data error (exit 65).
+Pull requests and draft items of a project are never added.</li>
+<li><code>## Project OWNER/N @ASSIGNEE</code> (a GitHub login, or
+<code>@me</code>) adds only the issues assigned to that person. An item
+already in the file is still synchronized, whoever the issue is assigned
+to; <code>todo sync</code> reads the project’s open issues once for them
+and once for the assignee.</li>
+<li>Creating an issue under a Project heading also adds it to the
+project. If the add fails the issue and its number are kept, the failure
+is counted (exit 74) and the issue is not added to the project
+again.</li>
+<li>Project headings need the <code>project</code> scope on the
+<code>gh</code> token (<code>read:project</code> is enough to read).
+<code>todo sync</code> checks it, from the token’s
+<code>X-OAuth-Scopes</code>, before it reads or changes anything, and a
+missing scope is exit 69 with the hint
+<code>gh auth refresh -s project</code>. The older spelling
+<code>## Project OWNER #N</code> is not accepted.</li>
 <li><code>todo sync</code> adds a plain <code>## GitHub</code> heading
 to a <code>TODO.md</code> that has none, with the repository’s open
 issues under it, when the directory is a git repository whose

@@ -149,7 +149,7 @@ None.
 | 66 | `no_input` | `TODO.md` is missing and sync cannot create it (or has no open issues to create it from), or a plain `## GitHub` heading has no `origin` remote to name the repository. |
 | 69 | `unavailable` | `gh` is not installed, `gh` is not authenticated, GitHub cannot be reached, or the `gh` token lacks the `project` scope that a `## Project` heading needs. |
 | 70 | `internal` | A bug, or an error nothing classified. |
-| 74 | `io` | A read or write failed part way, including a `gh` call that fails during a sync. |
+| 74 | `io` | A read or write failed part way, including a `gh` call that fails during a sync, and an issue created under a `## Project` heading that could not be added to its project (the issue and its number are kept). |
 | 78 | `config` | The configuration file is present but wrong. |
 
 ### Errors
