@@ -8,63 +8,8 @@ import (
 	"strings"
 
 	"github.com/rsdoiel/todo"
+	"github.com/rsdoiel/todo/github"
 )
-
-const helpText = `%[1]s(1) user manual | version {version} {release_hash}
-
-# NAME
-
-todo
-
-# SYNOPSIS
-
-todo VERB [OPTIONS]
-
-# DESCRIPTION
-
-todo manages a Markdown TODO.md list and synchronizes its GitHub items
-with GitHub issues through the gh cli.
-
-# VERBS
-
-help [VERB]
-: show this help, or the help for a verb
-
-version
-: show the version
-
-license
-: show the license
-
-# EXIT STATUS
-
-0
-: success
-
-1
-: ran correctly, answer is no
-
-2
-: bad command line, nothing attempted
-
-65
-: TODO.md is malformed
-
-66
-: TODO.md is missing and cannot be created
-
-69
-: gh is not installed, not authenticated, or GitHub cannot be reached
-
-70
-: a bug, or an error nothing classified
-
-74
-: a read or write failed part way
-
-78
-: the configuration file is present but wrong
-`
 
 /** Run is the todo command line. Errors are printed as one line on stderr,
  * prefixed "todo: ", and mapped to the exit codes in CODING.md.
@@ -82,7 +27,7 @@ license
  *   os.Exit(cli.Run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
  */
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	err := dispatch(args, stdin, stdout)
+	err := dispatch(args, stdin, stdout, stderr)
 	if err == nil {
 		return 0
 	}
@@ -90,39 +35,57 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return Classify(err).Code()
 }
 
-func dispatch(args []string, stdin io.Reader, stdout io.Writer) error {
+func dispatch(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return showHelp(stdout)
+		return showHelp(stdout, "")
 	}
 	verb, rest := args[0], args[1:]
 	switch verb {
 	case "help", "-h", "-help", "--help":
-		if len(rest) > 0 {
-			return usageErrorf("no help for %q", strings.Join(rest, " "))
+		switch len(rest) {
+		case 0:
+			return showHelp(stdout, "")
+		case 1:
+			if isHelpFlag(rest[0]) {
+				return showHelp(stdout, "help")
+			}
+			return showHelp(stdout, rest[0])
 		}
-		return showHelp(stdout)
+		return usageErrorf("help takes one topic, got %q", strings.Join(rest, " "))
 	case "version", "-version", "--version":
-		if len(rest) > 0 {
-			return usageErrorf("version takes no arguments")
-		}
-		_, err := fmt.Fprintf(stdout, "todo %s %s\n", todo.Version, todo.ReleaseHash)
-		return classedAs(classIO, err)
+		return noArgsVerb("version", rest, stdout, func() error {
+			_, err := fmt.Fprintf(stdout, "todo %s %s\n", todo.Version, todo.ReleaseHash)
+			return classedAs(classIO, err)
+		})
 	case "license", "-license", "--license":
-		if len(rest) > 0 {
-			return usageErrorf("license takes no arguments")
-		}
-		_, err := fmt.Fprint(stdout, todo.LicenseText)
-		return classedAs(classIO, err)
+		return noArgsVerb("license", rest, stdout, func() error {
+			_, err := fmt.Fprint(stdout, todo.LicenseText)
+			return classedAs(classIO, err)
+		})
+	case "sync":
+		return noArgsVerb("sync", rest, stdout, func() error {
+			s := &todo.Syncer{Dir: ".", Client: github.New("."), In: stdin, Out: stdout, Err: stderr}
+			_, err := s.Run()
+			return err
+		})
 	}
 	if strings.HasPrefix(verb, "-") {
-		return usageErrorf("unknown option %q", verb)
+		return usageErrorf("unknown option %q (try: todo help)", verb)
 	}
 	return usageErrorf("unknown verb %q (try: todo help)", verb)
 }
 
-func showHelp(stdout io.Writer) error {
-	text := todo.FmtHelp(helpText, "todo",
-		todo.Version, todo.ReleaseDate, todo.ReleaseHash)
-	_, err := fmt.Fprint(stdout, text)
-	return classedAs(classIO, err)
+// noArgsVerb runs a verb that takes no arguments. A lone -h, -help or --help
+// shows the verb's page; any other argument is a usage error, and nothing has
+// been attempted when it is reported.
+func noArgsVerb(name string, rest []string, stdout io.Writer, run func() error) error {
+	switch {
+	case len(rest) == 0:
+		return run()
+	case len(rest) == 1 && isHelpFlag(rest[0]):
+		return showHelp(stdout, name)
+	case len(rest) == 1 && strings.HasPrefix(rest[0], "-"):
+		return usageErrorf("%s: unknown option %q (try: todo help %s)", name, rest[0], name)
+	}
+	return usageErrorf("%s takes no arguments, got %q", name, strings.Join(rest, " "))
 }

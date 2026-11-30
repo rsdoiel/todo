@@ -1,0 +1,287 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+
+	"github.com/rsdoiel/todo"
+)
+
+// exitStatusTable is the EXIT STATUS section, shared by the index and the
+// exit-status topic. A test checks that every code and class is named.
+const exitStatusTable = `0 (ok)
+: success; a sync that changes nothing is 0
+
+1 (negative)
+: the command ran correctly and the answer is no; nothing in v0.0.1 returns it
+
+2 (usage)
+: bad command line, nothing attempted: unknown verb or option, wrong argument count
+
+65 (data)
+: TODO.md is malformed, for example a "## GitHub" or "## Project" heading that
+  does not parse, or an "issue #?" item with no title
+
+66 (no_input)
+: TODO.md is missing and sync cannot create it, or a plain "## GitHub" heading
+  has no origin remote to name the repository
+
+69 (unavailable)
+: gh is not installed, gh is not authenticated, or GitHub cannot be reached;
+  the message says which
+
+70 (internal)
+: a bug, or an error nothing classified
+
+74 (io)
+: a read or write failed part way, including a gh call that fails during a sync;
+  the sync finishes what it can, writes TODO.md, prints the counts and exits
+  with the class of the first failure
+
+78 (config)
+: the configuration file is present but wrong; v0.0.1 reads none
+`
+
+const indexHelp = `todo(1) user manual | version {version} {release_hash}
+
+# NAME
+
+todo
+
+# SYNOPSIS
+
+todo VERB [OPTIONS]
+
+todo help [TOPIC]
+
+# DESCRIPTION
+
+todo keeps a Markdown TODO.md list and synchronizes the items under its
+"## GitHub" headings with GitHub issues, using the gh command line tool.
+Run it in the directory that holds TODO.md.
+
+# VERBS
+
+sync
+: synchronize TODO.md with GitHub issues
+
+help [TOPIC]
+: show this page, or the page for a topic
+
+version
+: show the version
+
+license
+: show the license
+
+Each verb also answers -h, -help and --help, and -version and -license work
+as verbs.
+
+# TOPICS
+
+sync, help, version, license, exit-status
+
+# ENVIRONMENT
+
+VISUAL, EDITOR
+: the editor for a closing comment, VISUAL first, split into words so a value
+  such as "code -w" works. With neither set, sync says so and asks again.
+
+# EXIT STATUS
+
+` + exitStatusTable
+
+const syncHelp = `todo-sync(1) user manual | version {version} {release_hash}
+
+# NAME
+
+todo sync
+
+# SYNOPSIS
+
+todo sync
+
+# DESCRIPTION
+
+Synchronizes the TODO.md in the current directory with GitHub issues, through
+gh. GitHub is the source of truth for synchronized items. If TODO.md does not
+exist and the repository has open issues, it is created.
+
+For each "## GitHub [OWNER/REPO]" heading, in file order (a plain
+"## GitHub" means the origin remote of the git repository here):
+
+1. Fetch the open issues.
+2. Add an open issue that has no item, as an unchecked item.
+3. Update an unchecked item whose issue is open: its title and body are
+   replaced with GitHub's, so a local edit is overwritten.
+4. Check an unchecked item whose issue is closed. The item stays in the list.
+5. Close a checked item whose issue is still open, after the closing prompt.
+6. Create an issue for an item written "issue #?" and put the number it gets
+   in its place.
+
+Items that are not "issue" items, and everything under any other heading, are
+local notes and are never changed. "## Project" headings are skipped with a
+warning in v0.0.1. Only open issues are added; labels and comments are not
+synchronized.
+
+gh is checked before TODO.md is read, so a missing or logged out gh leaves the
+file as it was.
+
+# CLOSING AN ISSUE
+
+Before an issue is closed, its number, title and body are written to standard
+output, then "add a comment? y/n" is read from standard input. "y" or "yes"
+opens the editor (VISUAL, else EDITOR) on a file whose first line is
+"closing comment"; what is saved, less that line, is sent with the close. "n",
+"no", an empty reply and end of input close with no comment. With no editor
+set, or an editor that fails, the message goes to standard error and the
+question is asked again. The comment is not kept in TODO.md.
+
+# OUTPUT
+
+One line of counts on standard output: added, updated, checked, closed,
+created and failed. If a gh call fails part way, sync finishes the rest,
+writes TODO.md, prints the counts, reports later failures on standard error,
+and exits with the class of the first.
+
+# EXIT STATUS
+
+` + exitStatusTable
+
+const helpHelp = `todo-help(1) user manual | version {version} {release_hash}
+
+# NAME
+
+todo help
+
+# SYNOPSIS
+
+todo help [TOPIC]
+
+todo VERB -h
+
+# DESCRIPTION
+
+Shows the index page, or the page for one topic: sync, help, version,
+license or exit-status. "todo VERB -h", "-help" and "--help" show the same
+page as "todo help VERB". An unknown topic is a usage error.
+
+# EXIT STATUS
+
+0 (ok)
+: the page was shown
+
+2 (usage)
+: an unknown topic, or more than one
+`
+
+const versionHelp = `todo-version(1) user manual | version {version} {release_hash}
+
+# NAME
+
+todo version
+
+# SYNOPSIS
+
+todo version
+
+# DESCRIPTION
+
+Writes the version and the git hash it was built from. "-version" and
+"--version" do the same.
+
+# EXIT STATUS
+
+0 (ok)
+: success
+
+2 (usage)
+: an argument was given
+`
+
+const licenseHelp = `todo-license(1) user manual | version {version} {release_hash}
+
+# NAME
+
+todo license
+
+# SYNOPSIS
+
+todo license
+
+# DESCRIPTION
+
+Writes the license text. "-license" and "--license" do the same.
+
+# EXIT STATUS
+
+0 (ok)
+: success
+
+2 (usage)
+: an argument was given
+`
+
+const exitStatusHelp = `todo-exit-status(1) user manual | version {version} {release_hash}
+
+# NAME
+
+todo exit status
+
+# DESCRIPTION
+
+todo follows the workspace exit-code convention. An error is one line on
+standard error, prefixed "todo: ".
+
+# EXIT STATUS
+
+` + exitStatusTable
+
+var topics = map[string]string{
+	"sync":        syncHelp,
+	"help":        helpHelp,
+	"version":     versionHelp,
+	"license":     licenseHelp,
+	"exit-status": exitStatusHelp,
+}
+
+// topicNames lists the topics, sorted, for messages.
+func topicNames() string {
+	var names []string
+	for n := range topics {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}
+
+func isHelpFlag(arg string) bool { return arg == "-h" || arg == "-help" || arg == "--help" }
+
+/** showHelp writes the index page, or the page for one topic, with the
+ * version placeholders filled in.
+ *
+ * Parameters:
+ *   stdout (io.Writer) — where the page goes.
+ *   topic  (string)    — "" for the index.
+ *
+ * Returns:
+ *   error — a usage error for an unknown topic; an io-class error if the write fails.
+ *
+ * Example:
+ *   err := showHelp(os.Stdout, "sync")
+ */
+func showHelp(stdout io.Writer, topic string) error {
+	text := indexHelp
+	if topic != "" {
+		t, ok := topics[topic]
+		if !ok {
+			return usageErrorf("no help topic %q (topics: %s)", topic, topicNames())
+		}
+		text = t
+	}
+	text = todo.FmtHelp(text, "todo", todo.Version, todo.ReleaseDate, todo.ReleaseHash)
+	_, err := fmt.Fprint(stdout, text)
+	return classedAs(classIO, err)
+}

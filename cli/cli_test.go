@@ -131,3 +131,61 @@ func TestParseErrorIsData(t *testing.T) {
 		t.Errorf("a ParseError must classify as data (65)")
 	}
 }
+
+func TestHelpTopics(t *testing.T) {
+	for _, topic := range []string{"sync", "help", "version", "license", "exit-status"} {
+		t.Run(topic, func(t *testing.T) {
+			code, out, errOut := run(t, "help", topic)
+			if code != 0 || errOut != "" {
+				t.Fatalf("exit = %d, stderr %q", code, errOut)
+			}
+			if !strings.Contains(out, "todo") || len(out) < 100 {
+				t.Errorf("help %s = %q", topic, out)
+			}
+			if strings.Contains(out, "{version}") || strings.Contains(out, "{app_name}") {
+				t.Errorf("help %s left a placeholder unexpanded:\n%s", topic, out)
+			}
+		})
+	}
+	// "todo VERB -h" is the same page as "todo help VERB".
+	for _, verb := range []string{"sync", "version", "license", "help"} {
+		for _, flag := range []string{"-h", "-help", "--help"} {
+			_, want, _ := run(t, "help", verb)
+			code, got, _ := run(t, verb, flag)
+			if code != 0 || got != want {
+				t.Errorf("todo %s %s: exit %d, page differs from help %s", verb, flag, code, verb)
+			}
+		}
+	}
+	if code, _, _ := run(t, "help", "sync", "extra"); code != 2 {
+		t.Errorf("help with two topics: exit %d, want 2", code)
+	}
+	if code, _, _ := run(t, "--help", "sync"); code != 0 {
+		t.Errorf("--help sync: exit %d, want 0", code)
+	}
+}
+
+func TestIndexNamesEveryVerbAndTopic(t *testing.T) {
+	_, out, _ := run(t, "help")
+	for _, s := range []string{"sync", "help", "version", "license", "exit-status", "VISUAL", "EDITOR"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("index lacks %q", s)
+		}
+	}
+}
+
+func TestExitStatusTableNamesEveryCodeAndClass(t *testing.T) {
+	for _, topic := range []string{"exit-status", ""} {
+		args := []string{"help"}
+		if topic != "" {
+			args = append(args, topic)
+		}
+		_, out, _ := run(t, args...)
+		for code, class := range map[int]string{0: "ok", 1: "negative", 2: "usage", 65: "data",
+			66: "no_input", 69: "unavailable", 70: "internal", 74: "io", 78: "config"} {
+			if !strings.Contains(out, fmt.Sprintf("%d (%s)", code, class)) {
+				t.Errorf("help %s lacks %q", topic, fmt.Sprintf("%d (%s)", code, class))
+			}
+		}
+	}
+}
