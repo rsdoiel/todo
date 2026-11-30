@@ -53,6 +53,39 @@ func (e *env) listFor(key string, issues ...github.Issue) {
 	e.gh.On(e.t, key, string(b), "", 0)
 }
 
+// pi is one issue as a project lists it.
+type pi struct {
+	repo        string
+	n           int
+	title, body string
+}
+
+// projectList sets the answer of a project item-list call: key is
+// "project_item-list" or one call of it, "project_item-list#2".
+func (e *env) projectList(key string, items ...pi) {
+	e.t.Helper()
+	type content struct {
+		Type       string `json:"type"`
+		Number     int    `json:"number"`
+		Repository string `json:"repository"`
+		Title      string `json:"title"`
+		Body       string `json:"body"`
+	}
+	var list struct {
+		TotalCount int                  `json:"totalCount"`
+		Items      []map[string]content `json:"items"`
+	}
+	for _, it := range items {
+		list.Items = append(list.Items, map[string]content{"content": {"Issue", it.n, it.repo, it.title, it.body}})
+	}
+	list.TotalCount = len(list.Items)
+	b, err := json.Marshal(list)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.gh.On(e.t, key, string(b), "", 0)
+}
+
 func (e *env) view(i github.Issue) {
 	e.t.Helper()
 	b, _ := json.Marshal(i)
@@ -636,21 +669,6 @@ func TestSyncUnwritableTODOmdIsAnIOError(t *testing.T) {
 	}
 }
 
-func TestSyncProjectHeadingsAreSkippedWithAWarning(t *testing.T) {
-	const src = "## Project caltechlibrary/6\n- [ ] issue a/b#1 x\n"
-	e := setup(t, src)
-	if _, err := e.sync(""); err != nil {
-		t.Fatal(err)
-	}
-	e.expectFile(src)
-	if !strings.Contains(e.errb.String(), "Project") {
-		t.Errorf("stderr = %q, want a warning that Project headings are not synchronized", e.errb.String())
-	}
-	if c := e.issueCalls(); len(c) != 0 {
-		t.Errorf("issue calls = %q", c)
-	}
-}
-
 func TestSyncNamedOtherRepositoryIsLookedUpByNumber(t *testing.T) {
 	e := setup(t, "## GitHub a/b\n- [ ] issue c/d#8 other repo\n- [ ] issue #1 mine\n")
 	e.list(open(1, "mine", ""))
@@ -738,13 +756,11 @@ func TestSyncAddsTheHeadingToAnEmptyFileAndToOneWithOnlyAProjectHeading(t *testi
 		e := setup(t, "## Project org/6\n- [ ] issue a/b#1 x\n")
 		e.gitRepo("git@github.com:a/b.git")
 		e.list(open(3, "Three", ""))
+		e.projectList("project_item-list", pi{"a/b", 1, "x", ""})
 		if _, err := e.sync(""); err != nil {
 			t.Fatal(err)
 		}
 		e.expectFile("## Project org/6\n- [ ] issue a/b#1 x\n\n## GitHub\n\n- [ ] issue #3 Three\n")
-		if !strings.Contains(e.errb.String(), "Project") {
-			t.Errorf("the Project warning is still due: %q", e.errb.String())
-		}
 	})
 }
 
@@ -870,6 +886,7 @@ func TestSyncProjectItemsMustNameTheirRepository(t *testing.T) {
 func TestSyncBareReferencesUnderAGitHubHeadingStillWork(t *testing.T) {
 	e := setup(t, "## GitHub a/b\n- [ ] issue #1 x\n\n## Project org/6\n- [ ] issue o/r#4 y\n")
 	e.list(open(1, "x", ""))
+	e.projectList("project_item-list", pi{"o/r", 4, "y", ""})
 	e.gh.On(t, "api_user", scopes("project, repo"), "", 0)
 	if _, err := e.sync(""); err != nil {
 		t.Fatal(err)
@@ -896,6 +913,7 @@ func TestSyncProjectHeadingNeedsTheProjectScope(t *testing.T) {
 	t.Run("read:project is enough to read", func(t *testing.T) {
 		e := setup(t, src)
 		e.list(open(1, "x", ""))
+		e.projectList("project_item-list", pi{"o/r", 4, "y", ""})
 		e.gh.On(t, "api_user", scopes("read:project, repo"), "", 0)
 		if _, err := e.sync(""); err != nil {
 			t.Fatal(err)
@@ -903,12 +921,19 @@ func TestSyncProjectHeadingNeedsTheProjectScope(t *testing.T) {
 	})
 	t.Run("checked once for two Project headings", func(t *testing.T) {
 		e := setup(t, "## Project org/6\n\n## Project org/3 @me\n")
+		e.projectList("project_item-list")
 		e.gh.On(t, "api_user", scopes("project"), "", 0)
 		if _, err := e.sync(""); err != nil {
 			t.Fatal(err)
 		}
-		if c := e.otherCalls(); len(c) != 1 {
-			t.Errorf("calls = %q, want one scope check", c)
+		n := 0
+		for _, c := range e.otherCalls() {
+			if strings.HasPrefix(c, "api") {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("scope checks = %d, want one", n)
 		}
 	})
 }
@@ -929,6 +954,7 @@ func TestSyncCreatingUnderAProjectNeedsTheWriteScope(t *testing.T) {
 	})
 	t.Run("project is enough", func(t *testing.T) {
 		e := setup(t, src)
+		e.projectList("project_item-list")
 		e.gh.On(t, "api_user", scopes("project, repo"), "", 0)
 		if _, err := e.sync(""); err != nil {
 			t.Fatal(err)
@@ -958,4 +984,195 @@ func TestSyncScopeCheckFailureIsACommandFailureAndChangesNothing(t *testing.T) {
 		t.Fatalf("err = %v, want ErrCommand", err)
 	}
 	e.expectFile(src)
+}
+
+const projectCall = "project item-list 6 --owner org --format json --limit 1000 --query is:issue is:open"
+
+func TestSyncProjectAddsOpenIssuesWithTheirRepositories(t *testing.T) {
+	e := setup(t, "# Notes\n\n## Project org/6\n\n- [ ] a plain note\n")
+	e.projectList("project_item-list",
+		pi{"o/r2", 7, "Seven in two", ""}, pi{"o/r1", 9, "# Nine", "- [ ] task\nplain"}, pi{"o/r1", 7, "Seven in one", "body"})
+	sum, err := e.sync("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "# Notes\n\n## Project org/6\n\n- [ ] a plain note\n" +
+		"- [ ] issue o/r1#7 Seven in one\n      body\n" +
+		"- [ ] issue o/r1#9 Nine\n          - [ ] task\n      plain\n" +
+		"- [ ] issue o/r2#7 Seven in two\n"
+	e.expectFile(want)
+	if sum.Added != 3 || sum.Failed != 0 {
+		t.Errorf("summary = %+v", sum)
+	}
+	var project []string
+	for _, c := range e.otherCalls() {
+		if strings.HasPrefix(c, "project") || strings.HasPrefix(c, "issue") {
+			project = append(project, c)
+		}
+	}
+	if len(project) != 1 || project[0] != projectCall {
+		t.Errorf("calls = %q, want only %q", project, projectCall)
+	}
+	// A second sync with the same project finds nothing to do.
+	e.projectList("project_item-list",
+		pi{"o/r2", 7, "Seven in two", ""}, pi{"o/r1", 9, "# Nine", "- [ ] task\nplain"}, pi{"o/r1", 7, "Seven in one", "body"})
+	sum, err = e.sync("")
+	if err != nil || sum != (Summary{}) {
+		t.Errorf("second sync = %+v, %v", sum, err)
+	}
+	e.expectFile(want)
+}
+
+func TestSyncProjectUpdatesCheckesAndLooksUpOnlyWhatItMust(t *testing.T) {
+	e := setup(t, "## Project org/6\n"+
+		"- [ ] issue o/r#1 edited locally\n      local body\n"+
+		"- [ ] issue o/r#2 same\n"+
+		"- [ ] issue o/r#3 closed upstream\n      keep this\n"+
+		"- [x] issue o/r#5 checked long ago\n")
+	e.projectList("project_item-list", pi{"o/r", 1, "Upstream", "upstream body"}, pi{"o/r", 2, "same", ""})
+	e.view(closed(3, "Renamed", "other"))
+	sum, err := e.sync("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.expectFile("## Project org/6\n" +
+		"- [ ] issue o/r#1 Upstream\n      upstream body\n" +
+		"- [ ] issue o/r#2 same\n" +
+		"- [x] issue o/r#3 closed upstream\n      keep this\n" +
+		"- [x] issue o/r#5 checked long ago\n")
+	if sum.Updated != 1 || sum.Checked != 1 || sum.Added != 0 {
+		t.Errorf("summary = %+v", sum)
+	}
+	var issue []string
+	for _, c := range e.issueCalls() {
+		issue = append(issue, c)
+	}
+	if len(issue) != 1 || issue[0] != "issue view 3 -R o/r --json number,title,body,state" {
+		t.Errorf("issue calls = %q: one view for the unchecked item that left the list, none for the checked one", issue)
+	}
+}
+
+func TestSyncProjectClosesACheckedItemAfterThePrompt(t *testing.T) {
+	e := setup(t, "## Project org/6\n- [x] issue o/r#4 Ship it\n")
+	e.projectList("project_item-list", pi{"o/r", 4, "Ship it", "the body"})
+	sum, err := e.sync("n\n")
+	if err != nil || sum.Closed != 1 {
+		t.Fatalf("sum %+v, err %v", sum, err)
+	}
+	if c := e.issueCalls(); len(c) != 1 || c[0] != "issue close 4 -R o/r" {
+		t.Errorf("issue calls = %q", c)
+	}
+	if out := e.out.String(); !strings.Contains(out, "#4 Ship it") || !strings.Contains(out, "add a comment? y/n") {
+		t.Errorf("stdout = %q", out)
+	}
+}
+
+func TestSyncProjectAssigneeLimitsWhatIsAddedNotWhatIsSynchronized(t *testing.T) {
+	e := setup(t, "## Project org/6 @rsdoiel\n"+
+		"- [ ] issue o/r#2 stale title\n"+
+		"- [x] issue o/r#3 done, still open\n"+
+		"- [ ] issue o/r#4 closed upstream\n"+
+		"- [x] issue o/r#6 checked and closed\n")
+	// The first call is every open issue of the project, the second only the
+	// ones assigned to rsdoiel.
+	e.projectList("project_item-list#1",
+		pi{"o/r", 1, "mine", ""}, pi{"o/r", 2, "Fresh title", ""}, pi{"o/r", 3, "done, still open", ""}, pi{"o/r", 5, "someone else's", ""})
+	e.projectList("project_item-list#2", pi{"o/r", 1, "mine", ""})
+	e.view(closed(4, "x", ""))
+	sum, err := e.sync("n\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.expectFile("## Project org/6 @rsdoiel\n" +
+		"- [ ] issue o/r#2 Fresh title\n" +
+		"- [x] issue o/r#3 done, still open\n" +
+		"- [x] issue o/r#4 closed upstream\n" +
+		"- [x] issue o/r#6 checked and closed\n" +
+		"- [ ] issue o/r#1 mine\n")
+	if sum.Added != 1 || sum.Updated != 1 || sum.Checked != 1 || sum.Closed != 1 {
+		t.Errorf("summary = %+v", sum)
+	}
+	calls := e.otherCalls()
+	var lists []string
+	for _, c := range calls {
+		if strings.HasPrefix(c, "project item-list") {
+			lists = append(lists, c[strings.Index(c, "--query"):])
+		}
+	}
+	if len(lists) != 2 || lists[0] != "--query is:issue is:open" || lists[1] != "--query is:issue is:open assignee:rsdoiel" {
+		t.Errorf("list queries = %q", lists)
+	}
+}
+
+func TestSyncProjectAssigneeMeIsPassedAsAtMe(t *testing.T) {
+	e := setup(t, "## Project org/6 @me\n")
+	e.projectList("project_item-list")
+	if _, err := e.sync(""); err != nil {
+		t.Fatal(err)
+	}
+	last := e.otherCalls()
+	if c := last[len(last)-1]; !strings.HasSuffix(c, "--query is:issue is:open assignee:@me") {
+		t.Errorf("last call = %q", c)
+	}
+}
+
+func TestSyncSeveralHeadingsAreSynchronizedInFileOrderAndOnTheirOwn(t *testing.T) {
+	e := setup(t, "## GitHub a/b\n\n## Project org/6\n- [ ] issue o/r#7 old\n\n## Project org/3\n- [ ] issue o/r#7 older\n")
+	e.list(open(1, "One", ""))
+	e.projectList("project_item-list#1", pi{"o/r", 7, "New", ""})
+	e.projectList("project_item-list#2", pi{"o/r", 7, "New", ""})
+	sum, err := e.sync("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.expectFile("## GitHub a/b\n\n- [ ] issue #1 One\n\n## Project org/6\n- [ ] issue o/r#7 New\n\n## Project org/3\n- [ ] issue o/r#7 New\n")
+	if sum.Added != 1 || sum.Updated != 2 {
+		t.Errorf("summary = %+v, want the same issue updated under both Project headings", sum)
+	}
+	var order []string
+	for _, c := range e.otherCalls() {
+		if strings.HasPrefix(c, "issue list") || strings.HasPrefix(c, "project") {
+			order = append(order, strings.Fields(c)[0])
+		}
+	}
+	if strings.Join(order, " ") != "issue project project" {
+		t.Errorf("order = %q", order)
+	}
+}
+
+func TestSyncProjectListFailureSkipsThatHeadingOnly(t *testing.T) {
+	e := setup(t, "## Project org/6\n- [ ] issue o/r#1 x\n\n## GitHub a/b\n")
+	e.gh.On(t, "project_item-list", "", "Could not resolve to a ProjectV2", 1)
+	e.list(open(2, "Two", ""))
+	sum, err := e.sync("")
+	if !errors.Is(err, github.ErrCommand) || !strings.Contains(err.Error(), "ProjectV2") {
+		t.Fatalf("err = %v", err)
+	}
+	e.expectFile("## Project org/6\n- [ ] issue o/r#1 x\n\n## GitHub a/b\n\n- [ ] issue #2 Two\n")
+	if sum.Added != 1 || sum.Failed != 1 {
+		t.Errorf("summary = %+v", sum)
+	}
+}
+
+func TestSyncProjectListCutShortIsAFailureNotAPartialSync(t *testing.T) {
+	const src = "## Project org/6\n"
+	e := setup(t, src)
+	e.gh.On(t, "project_item-list", `{"totalCount":1500,"items":[{"content":{"type":"Issue","number":1,"repository":"o/r","title":"t","body":""}}]}`, "", 0)
+	sum, err := e.sync("")
+	if !errors.Is(err, github.ErrCommand) || !strings.Contains(err.Error(), "cut short") || sum.Added != 0 {
+		t.Fatalf("sum %+v, err %v", sum, err)
+	}
+	e.expectFile(src)
+}
+
+func TestSyncProjectDraftItemsAndPullRequestsAreNeverAdded(t *testing.T) {
+	e := setup(t, "## Project org/6\n")
+	e.gh.On(t, "project_item-list", `{"totalCount":3,"items":[
+	  {"content":{"type":"DraftIssue","title":"a draft","body":"x"}},
+	  {"content":{"type":"PullRequest","number":5,"repository":"o/r","title":"a pr","body":""}},
+	  {"content":{"type":"Issue","number":6,"repository":"o/r","title":"an issue","body":""}}]}`, "", 0)
+	if _, err := e.sync(""); err != nil {
+		t.Fatal(err)
+	}
+	e.expectFile("## Project org/6\n\n- [ ] issue o/r#6 an issue\n")
 }

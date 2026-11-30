@@ -141,9 +141,7 @@ func (s *Syncer) Run() (Summary, error) {
 	}
 	for _, sec := range doc.Sections() {
 		switch sec.Source.Kind {
-		case SourceProject:
-			fmt.Fprintf(s.Err, "todo: warning: %q is not synchronized (Project headings are not supported yet)\n", "## "+sec.Heading)
-		case SourceGitHub:
+		case SourceGitHub, SourceProject:
 			if err := s.syncSection(sec, repos[sec], save); err != nil {
 				return s.sum, err
 			}
@@ -249,17 +247,67 @@ type pendingClose struct {
 	issue github.Issue
 }
 
+// listed is an open issue with the repository it belongs to.
+type listed struct {
+	repo  string
+	issue github.Issue
+}
+
+func key(repo string, number int) string { return fmt.Sprintf("%s#%d", repo, number) }
+
+// fetch lists the open issues a heading covers. all is every open issue the
+// heading's list holds, which is what items are synchronized against; wanted
+// is the part of it that may be added as new items. They differ only for a
+// Project heading with an assignee: the issues assigned to that person are
+// added, while an item already in the file is synchronized against all of them.
+func (s *Syncer) fetch(sec *Section, repo string) (all, wanted []listed, err error) {
+	switch sec.Source.Kind {
+	case SourceGitHub:
+		issues, err := s.Client.ListOpen(repo)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, is := range issues {
+			all = append(all, listed{repo, is})
+		}
+		return all, all, nil
+	}
+	src := sec.Source
+	fromProject := func(assignee string) ([]listed, error) {
+		issues, err := s.Client.ProjectIssues(src.Owner, src.Number, assignee)
+		if err != nil {
+			return nil, err
+		}
+		var out []listed
+		for _, pi := range issues {
+			out = append(out, listed{pi.Repo, pi.Issue})
+		}
+		return out, nil
+	}
+	if all, err = fromProject(""); err != nil {
+		return nil, nil, err
+	}
+	if src.Assignee == "" {
+		return all, all, nil
+	}
+	if wanted, err = fromProject(src.Assignee); err != nil {
+		return nil, nil, err
+	}
+	return all, wanted, nil
+}
+
 func (s *Syncer) syncSection(sec *Section, repo string, save func() error) error {
-	issues, err := s.Client.ListOpen(repo)
+	all, wanted, err := s.fetch(sec, repo)
 	if err != nil {
 		s.fail(err)
 		return nil
 	}
-	openBy := map[int]github.Issue{}
-	for _, is := range issues {
-		openBy[is.Number] = is
+	isProject := sec.Source.Kind == SourceProject
+	openBy := map[string]github.Issue{}
+	for _, l := range all {
+		openBy[key(l.repo, l.issue.Number)] = l.issue
 	}
-	have := map[int]bool{}
+	have := map[string]bool{}
 	var closes []pendingClose
 	var creates []*Item
 
@@ -272,18 +320,25 @@ func (s *Syncer) syncSection(sec *Section, repo string, save func() error) error
 			eff = repo
 		}
 		if it.Ref.New {
-			creates = append(creates, it)
+			// An issue under a GitHub heading is created below. Creating under
+			// a Project heading has its own step.
+			if !isProject {
+				creates = append(creates, it)
+			}
 			continue
 		}
-		if eff == repo {
-			have[it.Ref.Number] = true
-		}
+		have[key(eff, it.Ref.Number)] = true
+		// The list covers the item when it is a project's (every open issue of
+		// the project) or the heading's own repository's. An item the list
+		// should hold and does not is closed upstream, so a checked one needs
+		// no lookup; anything else is looked up by its number.
+		covered := isProject || eff == repo
 		var issue github.Issue
-		switch is, ok := openBy[it.Ref.Number]; {
-		case eff == repo && ok:
+		switch is, ok := openBy[key(eff, it.Ref.Number)]; {
+		case ok:
 			issue = is
-		case eff == repo && it.Checked:
-			continue // checked and not open: nothing to do, nothing to ask GitHub
+		case covered && it.Checked:
+			continue
 		default:
 			if issue, err = s.Client.View(eff, it.Ref.Number); err != nil {
 				s.fail(err)
@@ -304,7 +359,7 @@ func (s *Syncer) syncSection(sec *Section, repo string, save func() error) error
 		}
 	}
 
-	s.addIssues(sec, issues, have)
+	s.addIssues(sec, wanted, have, isProject)
 
 	for _, c := range closes {
 		comment := s.askComment(c.issue)
@@ -337,17 +392,28 @@ func (s *Syncer) syncSection(sec *Section, repo string, save func() error) error
 	return nil
 }
 
-// addIssues appends the open issues that have no item, in number order.
-func (s *Syncer) addIssues(sec *Section, issues []github.Issue, have map[int]bool) {
-	var add []github.Issue
-	for _, is := range issues {
-		if !have[is.Number] {
-			add = append(add, is)
+// addIssues appends the listed issues that have no item, ordered by
+// repository and then number. Under a GitHub heading the references are bare
+// (issue #N); under a Project heading they name the repository.
+func (s *Syncer) addIssues(sec *Section, issues []listed, have map[string]bool, named bool) {
+	var add []listed
+	for _, l := range issues {
+		if !have[key(l.repo, l.issue.Number)] {
+			add = append(add, l)
 		}
 	}
-	sort.Slice(add, func(i, j int) bool { return add[i].Number < add[j].Number })
-	for _, is := range add {
-		sec.Append(Ref{Number: is.Number}, is.Title, FormatBody(is.Body))
+	sort.Slice(add, func(i, j int) bool {
+		if add[i].repo != add[j].repo {
+			return add[i].repo < add[j].repo
+		}
+		return add[i].issue.Number < add[j].issue.Number
+	})
+	for _, l := range add {
+		ref := Ref{Number: l.issue.Number}
+		if named {
+			ref.Repo = l.repo
+		}
+		sec.Append(ref, l.issue.Title, FormatBody(l.issue.Body))
 		s.sum.Added++
 	}
 }
@@ -379,7 +445,11 @@ func (s *Syncer) addGitHubSection(doc *Doc) {
 	if len(issues) == 0 {
 		return
 	}
-	s.addIssues(doc.AddSection("GitHub"), issues, nil)
+	var all []listed
+	for _, is := range issues {
+		all = append(all, listed{repo, is})
+	}
+	s.addIssues(doc.AddSection("GitHub"), all, nil, false)
 }
 
 // askComment shows the issue and asks whether to add a closing comment,
