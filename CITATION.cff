@@ -16,4 +16,9 @@ repository-code: "https://github.com/rsdoiel/todo"
 version: 0.0.0
 
 
+license-url: "https://www.gnu.org/licenses/agpl-3.0.txt"
+keywords:
+  - TODO
+  - Markdown
+  - GitHub
 

@@ -11,11 +11,15 @@ authors:
 
 repository_code: https://github.com/rsdoiel/todo
 version: 0.0.0
-
+license_url: https://www.gnu.org/licenses/agpl-3.0.txt
 
 programming_language:
   - Go >= 1.27.4
 
+keywords:
+  - TODO
+  - Markdown
+  - GitHub
 
 
 ---
@@ -38,7 +42,7 @@ Concept for improved integration of TODO list with GitHub projects
 
 This is a simple program for managing a Markdown based TODO list that can be integrated with GitHub issues.
 
-
+- [License](https://www.gnu.org/licenses/agpl-3.0.txt)
 - [Code Repository](https://github.com/rsdoiel/todo)
   - [Issue Tracker](https://github.com/rsdoiel/todo/issues)
 

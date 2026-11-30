@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>TODO.md specification — todo</title>
+    <link rel="alternate" type="text/markdown" href="TODO_SPEC.md">
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a href="#main-content" class="visually-hidden">skip to main content</a>
+<nav>
+<ul>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="LICENSE">LICENSE</a></li>
+    <li><a href="INSTALL.html">INSTALL</a></li>
+    <li><a href="about.html">About</a></li>
+    <li><a href="https://github.com/rsdoiel/todo">Code Repository</a></li>
+</ul>
+</nav>
+<section id="main-content">
+<h1 id="todo.md-specification">TODO.md specification</h1>
+<p>This describes how the <code>todo</code> programs (the command line
+DSL and the TUI) read, change and synchronize a <code>TODO.md</code>
+file. The README gives the quick overview; this file is the detail.
+Items marked <strong>Open</strong> are not decided yet.</p>
+<h2 id="overview">Overview</h2>
+<p>A <code>TODO.md</code> file is CommonMark. <code>todo</code> reads it
+as a list of items grouped under headings. Items under a
+<code>GitHub</code> or <code>Project</code> heading are synchronized
+with GitHub issues through the <code>gh</code> cli. Everything else is a
+local note and is never synchronized.</p>
+<h2 id="items">Items</h2>
+<p>An item is a list entry with a checkbox.</p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="va">[ ]</span> Item text</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="va">[x]</span> Checked item text</span></code></pre></div>
+<ul>
+<li><code>- [ ]</code> is unchecked and <code>- [x]</code> is
+checked.</li>
+<li>The first line is the item’s title.</li>
+<li>Indented lines that follow belong to the item. They are indented to
+line up under the title text, six columns after the <code>-</code>. They
+hold the item’s body, and any child list items.</li>
+<li>An item ends at the next item at the same level, a heading, or the
+end of the file.</li>
+<li>Anything in the file that is not an item (headings, paragraphs) is
+preserved as is when <code>todo</code> rewrites the file.</li>
+</ul>
+<h3 id="github-items">GitHub items</h3>
+<p>An item that is synchronized with a GitHub issue starts with
+<code>issue</code> and a reference after the checkbox.</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="va">[ ]</span> issue #1 Prototype the todo cli</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>      The prototype should contain both a command line DSL and a TUI when completed.</span></code></pre></div>
+<p>The reference forms are:</p>
+<dl>
+<dt><code>issue #N</code></dt>
+<dd>
+Issue N of the repository named by the enclosing
+<code>## GitHub OWNER/REPO</code> heading.
+</dd>
+<dt><code>issue OWNER/REPO#N</code></dt>
+<dd>
+Issue N of a named repository. This is the form used under a
+<code>## Project</code> heading, which spans repositories.
+</dd>
+<dt><code>issue #?</code></dt>
+<dd>
+A new issue that does not exist on GitHub yet (see Creating issues).
+</dd>
+</dl>
+<p>For a GitHub item, the title is the issue title and the indented
+lines are the issue body.</p>
+<h2 id="headings">Headings</h2>
+<p>A second level heading may name a GitHub source. Items belong to the
+nearest preceding second level heading.</p>
+<dl>
+<dt><code>## GitHub OWNER/REPO</code></dt>
+<dd>
+The repository <code>https://github.com/OWNER/REPO</code>. Under this
+heading a bare <code>issue #N</code> means issue N of that repository.
+Each repository heading determines what an issue number means beneath
+it, so one file can hold several repositories.
+</dd>
+<dt><code>## GitHub</code></dt>
+<dd>
+With no repository, the repository is taken from the <code>origin</code>
+remote of the git repository in the current directory.
+</dd>
+<dt><code>## Project OWNER #N</code></dt>
+<dd>
+The GitHub Project
+<code>https://github.com/orgs/OWNER/projects/N</code>. For example
+<code>## Project caltechlibrary #6</code> is
+<code>https://github.com/orgs/caltechlibrary/projects/6</code>. Items
+under it use the <code>issue OWNER/REPO#N</code> form.
+</dd>
+</dl>
+<p>Items under any other heading, or before the first heading, are
+local. Local items are never sent to or changed from GitHub.</p>
+<h2 id="what-is-synchronized">What is synchronized</h2>
+<ul>
+<li>Only open issues are added to the TODO list.</li>
+<li>Closed issues, pull requests and GitHub Project draft items are
+never added.</li>
+<li>Labels and issue types are not synchronized.</li>
+<li>Comments are not synchronized.</li>
+</ul>
+<h2 id="synchronization-todo-sync">Synchronization
+(<code>todo sync</code>)</h2>
+<p><code>todo sync</code> runs in the directory that holds
+<code>TODO.md</code>. If <code>TODO.md</code> does not exist and the
+repository has open issues, <code>todo sync</code> creates it. For each
+<code>GitHub</code> and <code>Project</code> heading, in file order:</p>
+<ol type="1">
+<li><strong>Fetch.</strong> Retrieve the open issues for the heading
+with <code>gh</code>.</li>
+<li><strong>Add.</strong> An open issue with no item under the heading
+is added as an unchecked item, with the issue title and body.</li>
+<li><strong>Update.</strong> An item whose issue is open on GitHub has
+its title and indented body replaced with the issue’s. GitHub is the
+source of truth for synchronized items, so a local edit to the title or
+body of a synchronized item is overwritten.</li>
+<li><strong>Check.</strong> An unchecked item whose issue is closed on
+GitHub is marked checked (<code>- [x]</code>) and kept in the list. Its
+title and body are left as they are. Because closed issues are not in
+the list of open issues, <code>todo sync</code> looks each unchecked
+numbered item up by its number to find this out.</li>
+<li><strong>Close.</strong> A checked (<code>- [x]</code>) item whose
+issue is still open closes that issue with <code>gh</code>, after the
+closing prompt (see Closing an issue).</li>
+<li><strong>Create.</strong> An item written <code>issue #?</code>
+creates a new issue with <code>gh issue create</code>, using the title
+and the indented body, then the <code>?</code> is replaced with the new
+issue number.</li>
+</ol>
+<p>After a sync, the file is rewritten with the changes. Text that
+<code>todo</code> did not change is kept as it was.</p>
+<h3 id="closing-an-issue">Closing an issue</h3>
+<p>Before closing an issue, <code>todo sync</code> writes the issue’s
+number, title and body to standard output, then the prompt
+<code>add a comment? y/n</code>, and waits for a reply on standard
+input.</p>
+<ul>
+<li><code>y</code> or <code>yes</code> opens the editor on a temporary
+file whose first line is <code>closing comment</code>. The editor is
+<code>VISUAL</code>, else <code>EDITOR</code>, split into words so a
+value such as <code>code -w</code> works (the same rule <code>kb</code>
+uses). What is saved, less that first line if it is still there, is the
+closing comment sent with <code>gh issue close --comment</code>. If the
+saved comment is empty, the issue is closed with no comment.</li>
+<li><code>n</code>, <code>no</code>, an empty reply, or end of input
+closes the issue with no comment.</li>
+<li>The comment is never written to <code>TODO.md</code>.</li>
+</ul>
+<p>With neither <code>VISUAL</code> nor <code>EDITOR</code> set,
+<code>todo</code> says so on standard error
+(<code>todo: no editor: set VISUAL or EDITOR</code>), does not open
+anything, and asks <code>add a comment? y/n</code> again, so
+<code>n</code> closes the issue with no comment. An issue is never
+closed silently without a comment the author asked for. There is no
+fallback editor. The configuration file that can also name an editor is
+not part of v0.0.1.</p>
+<h3 id="creating-issues">Creating issues</h3>
+<p>A new issue is made by writing the item with <code>#?</code> in place
+of the number.</p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="va">[ ]</span> issue #? Describe the problem</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>      Details of the problem.</span></code></pre></div>
+<p>The first line after the <code>issue #?</code> is the title and the
+indented lines are the body. The reference is rewritten with the issue
+number that GitHub assigns, so the item is then an ordinary synchronized
+item.</p>
+<h3 id="local-items">Local items</h3>
+<p>Local items, such as <code>- [ ] Revise the draft README.md</code>,
+are notes. They are never synchronized, never create issues, and are
+never changed by <code>todo sync</code>.</p>
+<h3 id="titles-and-bodies-that-look-like-markup">Titles and bodies that
+look like markup</h3>
+<p>A GitHub title or body can contain text that CommonMark would read as
+block markup inside <code>TODO.md</code>. <code>todo</code> handles it
+when it writes an item.</p>
+<ul>
+<li><strong>Title.</strong> Leading characters that CommonMark reads as
+block markup are stripped: <code>#</code>, <code>&gt;</code>,
+<code>-</code>, <code>+</code>, <code>*</code>, a number followed by
+<code>.</code>, and a leading <code>[ ]</code> or <code>[x]</code>,
+along with the spaces after them. The title is always one line. Sync
+compares titles after stripping, so an item is not reported as changed
+on every run.</li>
+<li><strong>Body.</strong> Body lines are written at the normal
+continuation indent (six columns). A body line that begins with
+<code>#</code>, <code>&gt;</code>, <code>-</code>, <code>+</code>,
+<code>*</code> or a number followed by <code>.</code> is indented four
+more columns (ten in all), so it stays a plain continuation of the item
+and does not become a heading or a child item.</li>
+<li>Sync does not read a body back from <code>TODO.md</code> (GitHub
+wins), so the extra indent never accumulates. Long lines are not
+wrapped.</li>
+</ul>
+<h3 id="open">Open</h3>
+<p>None.</p>
+<h2 id="exit-status">Exit status</h2>
+<p><code>todo</code> follows the workspace exit-code convention in
+<code>~/Laboratory/CODING.md</code>.</p>
+<table style="width:100%;">
+<colgroup>
+<col style="width: 31%" />
+<col style="width: 36%" />
+<col style="width: 31%" />
+</colgroup>
+<thead>
+<tr>
+<th scope="col">Code</th>
+<th scope="col">Class</th>
+<th scope="col">When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>ok</code></td>
+<td>The command succeeded. A sync that changes nothing is 0.</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>negative</code></td>
+<td>The command ran correctly and the answer is no (for example
+<code>search</code> finds no matches).</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>usage</code></td>
+<td>Bad command line, nothing attempted: unknown verb or option, wrong
+argument count.</td>
+</tr>
+<tr>
+<td>65</td>
+<td><code>data</code></td>
+<td><code>TODO.md</code> is malformed, for example a
+<code>## GitHub</code> or <code>## Project</code> heading that does not
+parse.</td>
+</tr>
+<tr>
+<td>66</td>
+<td><code>no_input</code></td>
+<td><code>TODO.md</code> is missing and sync cannot create it.</td>
+</tr>
+<tr>
+<td>69</td>
+<td><code>unavailable</code></td>
+<td><code>gh</code> is not installed, <code>gh</code> is not
+authenticated, or GitHub cannot be reached.</td>
+</tr>
+<tr>
+<td>70</td>
+<td><code>internal</code></td>
+<td>A bug, or an error nothing classified.</td>
+</tr>
+<tr>
+<td>74</td>
+<td><code>io</code></td>
+<td>A read or write failed part way, including a <code>gh</code> call
+that fails during a sync.</td>
+</tr>
+<tr>
+<td>78</td>
+<td><code>config</code></td>
+<td>The configuration file is present but wrong.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="errors">Errors</h3>
+<ul>
+<li>An error is one plain line on standard error, prefixed with the tool
+name, for example <code>todo: gh is not installed</code>.</li>
+<li>The message says which case it is: <code>gh</code> not installed,
+<code>gh</code> not authenticated (with a hint to run
+<code>gh auth login</code>), or GitHub unreachable. All three exit
+69.</li>
+<li>Errors are classified where they happen, with wrapped sentinel
+errors. <code>gh</code> not installed is found with
+<code>exec.LookPath</code>, and not authenticated with
+<code>gh auth status</code>. The code never matches the text of
+<code>gh</code>’s messages.</li>
+<li><code>todo sync</code> checks for <code>gh</code> and for
+authentication before it reads or changes anything. If either check
+fails, <code>TODO.md</code> is not touched.</li>
+<li>If a <code>gh</code> call fails part way through a sync, the sync
+finishes the work it can, writes the file, prints the counts of what was
+and was not done, and exits with the class of the first failure (74). It
+never exits 0 with failures.</li>
+</ul>
+<h2 id="editing-rules">Editing rules</h2>
+<p>The same rules apply whether an item is changed by the verbs or the
+TUI.</p>
+<ul>
+<li>Editing a GitHub item changes the local text only. The change
+reaches GitHub only through checking the item (which closes the issue).
+A later <code>todo sync</code> replaces the title and body with
+GitHub’s.</li>
+<li>Deleting a GitHub item removes it from <code>TODO.md</code> only.
+The issue stays open on GitHub, so the next <code>todo sync</code> adds
+it again.</li>
+<li>Checking or unchecking an item changes <code>[ ]</code> and
+<code>[x]</code> only.</li>
+<li>An item and its child items move and delete together.</li>
+</ul>
+<h2 id="not-covered-here">Not covered here</h2>
+<p>The command line verbs and their arguments, the TUI keys and the
+configuration file are described in the README. This file covers only
+how <code>TODO.md</code> is read and written.</p>
+</section>
+<footer>
+<p>todo. This page is also published as <a href="TODO_SPEC.md">Markdown</a>.</p>
+</footer>
+</body>
+</html>

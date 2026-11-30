@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>todo(1) — todo</title>
+    <link rel="alternate" type="text/markdown" href="todo.1.md">
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a href="#main-content" class="visually-hidden">skip to main content</a>
+<nav>
+<ul>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="LICENSE">LICENSE</a></li>
+    <li><a href="INSTALL.html">INSTALL</a></li>
+    <li><a href="about.html">About</a></li>
+    <li><a href="https://github.com/rsdoiel/todo">Code Repository</a></li>
+</ul>
+</nav>
+<section id="main-content">
+<h1 id="name">NAME</h1>
+<p>todo</p>
+<h1 id="synopsis">SYNOPSIS</h1>
+<p>todo VERB [OPTIONS]</p>
+<p>todo help [TOPIC]</p>
+<h1 id="description">DESCRIPTION</h1>
+<p>todo keeps a Markdown TODO.md list and synchronizes the items under
+its “## GitHub” headings with GitHub issues, using the gh command line
+tool. Run it in the directory that holds TODO.md.</p>
+<h1 id="verbs">VERBS</h1>
+<dl>
+<dt>sync</dt>
+<dd>
+synchronize TODO.md with GitHub issues
+</dd>
+<dt>help [TOPIC]</dt>
+<dd>
+show this page, or the page for a topic
+</dd>
+<dt>version</dt>
+<dd>
+show the version
+</dd>
+<dt>license</dt>
+<dd>
+show the license
+</dd>
+</dl>
+<p>Each verb also answers -h, -help and –help, and -version and -license
+work as verbs.</p>
+<h1 id="topics">TOPICS</h1>
+<p>sync, help, version, license, exit-status</p>
+<h1 id="environment">ENVIRONMENT</h1>
+<dl>
+<dt>VISUAL, EDITOR</dt>
+<dd>
+the editor for a closing comment, VISUAL first, split into words so a
+value such as “code -w” works. With neither set, sync says so and asks
+again.
+</dd>
+</dl>
+<h1 id="exit-status">EXIT STATUS</h1>
+<dl>
+<dt>0 (ok)</dt>
+<dd>
+success; a sync that changes nothing is 0
+</dd>
+<dt>1 (negative)</dt>
+<dd>
+the command ran correctly and the answer is no; nothing in v0.0.1
+returns it
+</dd>
+<dt>2 (usage)</dt>
+<dd>
+bad command line, nothing attempted: unknown verb or option, wrong
+argument count
+</dd>
+<dt>65 (data)</dt>
+<dd>
+TODO.md is malformed, for example a “## GitHub” or “## Project” heading
+that does not parse, or an “issue #?” item with no title
+</dd>
+<dt>66 (no_input)</dt>
+<dd>
+TODO.md is missing and sync cannot create it, or a plain “## GitHub”
+heading has no origin remote to name the repository
+</dd>
+<dt>69 (unavailable)</dt>
+<dd>
+gh is not installed, gh is not authenticated, or GitHub cannot be
+reached; the message says which
+</dd>
+<dt>70 (internal)</dt>
+<dd>
+a bug, or an error nothing classified
+</dd>
+<dt>74 (io)</dt>
+<dd>
+a read or write failed part way, including a gh call that fails during a
+sync; the sync finishes what it can, writes TODO.md, prints the counts
+and exits with the class of the first failure
+</dd>
+<dt>78 (config)</dt>
+<dd>
+the configuration file is present but wrong; v0.0.1 reads none
+</dd>
+</dl>
+</section>
+<footer>
+<p>todo. This page is also published as <a href="todo.1.md">Markdown</a>.</p>
+</footer>
+</body>
+</html>

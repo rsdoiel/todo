@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Change log — todo</title>
+    <link rel="alternate" type="text/markdown" href="CHANGES.md">
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a href="#main-content" class="visually-hidden">skip to main content</a>
+<nav>
+<ul>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="LICENSE">LICENSE</a></li>
+    <li><a href="INSTALL.html">INSTALL</a></li>
+    <li><a href="about.html">About</a></li>
+    <li><a href="https://github.com/rsdoiel/todo">Code Repository</a></li>
+</ul>
+</nav>
+<section id="main-content">
+<h1 id="change-log">Change log</h1>
+<h2 id="v0.0.1-unreleased">v0.0.1, unreleased</h2>
+<p>First prototype. <code>todo sync</code> synchronizes a Markdown
+<code>TODO.md</code> with GitHub issues through the <code>gh</code>
+cli.</p>
+<ul>
+<li><code>todo sync</code> reads <code>TODO.md</code> in the current
+directory. Under <code>## GitHub [OWNER/REPO]</code> headings it adds
+open issues as unchecked items, replaces the title and body of an item
+from its open issue (GitHub is the source of truth), checks an item
+whose issue was closed, closes the issue of a checked item after the
+prompt <code>add a comment? y/n</code> (<code>y</code> opens
+<code>VISUAL</code>, else <code>EDITOR</code>, on a file starting
+<code>closing comment</code>), and creates an issue for an item written
+<code>issue #?</code>. Local items are never changed. The file is
+created when it is missing and the repository has open issues.</li>
+<li>GitHub titles and bodies that look like Markdown (a leading
+<code>#</code>, <code>&gt;</code>, <code>-</code>, <code>1.</code>,
+<code>[ ]</code>) are written so they stay plain text in the list.</li>
+<li>gh is checked before <code>TODO.md</code> is read: gh missing, not
+logged in, or GitHub not reachable is exit 69 and leaves the file as it
+was.</li>
+<li>A gh call that fails part way does not stop the sync: it finishes
+what it can, writes the file, prints the counts and exits 74.</li>
+<li><code>help [TOPIC]</code>, <code>version</code> and
+<code>license</code>, and their <code>-h</code>, <code>-help</code>,
+<code>--help</code>, <code>-version</code> and <code>-license</code>
+forms. Exit status follows the workspace convention (0, 1, 2, 65, 66,
+69, 70, 74, 78); <code>todo help exit-status</code> lists it.</li>
+<li>Not in this version: <code>## Project OWNER #N</code> headings
+(skipped with a warning), the <code>add</code>, <code>delete</code>,
+<code>check</code>, <code>uncheck</code> and <code>search</code> verbs,
+the TUI and the configuration file.</li>
+</ul>
+</section>
+<footer>
+<p>todo. This page is also published as <a href="CHANGES.md">Markdown</a>.</p>
+</footer>
+</body>
+</html>

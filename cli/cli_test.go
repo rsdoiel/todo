@@ -189,3 +189,48 @@ func TestExitStatusTableNamesEveryCodeAndClass(t *testing.T) {
 		}
 	}
 }
+
+// The pages are the source of the man pages (make man runs pandoc over
+// todo.1.md and todo-TOPIC.7.md), and pandoc reads their YAML front matter.
+func TestHelpPagesStartWithManPageFrontMatter(t *testing.T) {
+	pages := map[string]struct{ title, section string }{
+		"":            {"todo", "1"},
+		"sync":        {"todo-sync", "7"},
+		"help":        {"todo-help", "7"},
+		"version":     {"todo-version", "7"},
+		"license":     {"todo-license", "7"},
+		"exit-status": {"todo-exit-status", "7"},
+	}
+	for topic, want := range pages {
+		args := []string{"help"}
+		if topic != "" {
+			args = append(args, topic)
+		}
+		_, out, _ := run(t, args...)
+		lines := strings.Split(out, "\n")
+		if len(lines) < 8 || lines[0] != "---" {
+			t.Errorf("help %q does not start with front matter:\n%.80s", topic, out)
+			continue
+		}
+		end := -1
+		for i := 1; i < len(lines); i++ {
+			if lines[i] == "---" {
+				end = i
+				break
+			}
+		}
+		if end < 0 {
+			t.Errorf("help %q front matter is not closed", topic)
+			continue
+		}
+		fm := strings.Join(lines[1:end], "\n")
+		for _, s := range []string{"title: " + want.title, "section: " + want.section, "header: user manual", "footer: version " + todo.Version, "author: R. S. Doiel", "date: " + todo.ReleaseDate} {
+			if !strings.Contains(fm, s) {
+				t.Errorf("help %q front matter lacks %q:\n%s", topic, s, fm)
+			}
+		}
+		if !strings.Contains(out, "\n# NAME\n") {
+			t.Errorf("help %q has no NAME section", topic)
+		}
+	}
+}

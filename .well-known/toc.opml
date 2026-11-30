@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+	<head>
+		<title>todo</title>
+		<dateModified>Mon, 30 Nov 2026 09:11:11 -0800</dateModified>
+	</head>
+	<body>
+		<outline text="Pages">
+			<outline text="TODO" url="https://rsdoiel.github.io/todo/index.md"></outline>
+			<outline text="TODO.md specification" url="https://rsdoiel.github.io/todo/TODO_SPEC.md"></outline>
+			<outline text="todo(1)" url="https://rsdoiel.github.io/todo/todo.1.md"></outline>
+			<outline text="todo-sync(7)" url="https://rsdoiel.github.io/todo/todo-sync.7.md"></outline>
+			<outline text="todo-help(7)" url="https://rsdoiel.github.io/todo/todo-help.7.md"></outline>
+			<outline text="todo-version(7)" url="https://rsdoiel.github.io/todo/todo-version.7.md"></outline>
+			<outline text="todo-license(7)" url="https://rsdoiel.github.io/todo/todo-license.7.md"></outline>
+			<outline text="todo-exit-status(7)" url="https://rsdoiel.github.io/todo/todo-exit-status.7.md"></outline>
+			<outline text="Change log" url="https://rsdoiel.github.io/todo/CHANGES.md"></outline>
+			<outline text="INSTALL" url="https://rsdoiel.github.io/todo/INSTALL.md"></outline>
+			<outline text="INSTALL_NOTES_macOS" url="https://rsdoiel.github.io/todo/INSTALL_NOTES_macOS.md"></outline>
+			<outline text="INSTALL_NOTES_Windows" url="https://rsdoiel.github.io/todo/INSTALL_NOTES_Windows.md"></outline>
+			<outline text="About todo" url="https://rsdoiel.github.io/todo/about.md"></outline>
+		</outline>
+	</body>
+</opml>

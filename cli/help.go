@@ -44,7 +44,14 @@ const exitStatusTable = `0 (ok)
 : the configuration file is present but wrong; v0.0.1 reads none
 `
 
-const indexHelp = `todo(1) user manual | version {version} {release_hash}
+const indexHelp = `---
+title: todo
+section: 1
+header: user manual
+footer: version {version} {release_hash}
+date: {release_date}
+author: R. S. Doiel
+---
 
 # NAME
 
@@ -93,7 +100,14 @@ VISUAL, EDITOR
 
 ` + exitStatusTable
 
-const syncHelp = `todo-sync(1) user manual | version {version} {release_hash}
+const syncHelp = `---
+title: todo-sync
+section: 7
+header: user manual
+footer: version {version} {release_hash}
+date: {release_date}
+author: R. S. Doiel
+---
 
 # NAME
 
@@ -150,7 +164,14 @@ and exits with the class of the first.
 
 ` + exitStatusTable
 
-const helpHelp = `todo-help(1) user manual | version {version} {release_hash}
+const helpHelp = `---
+title: todo-help
+section: 7
+header: user manual
+footer: version {version} {release_hash}
+date: {release_date}
+author: R. S. Doiel
+---
 
 # NAME
 
@@ -177,7 +198,14 @@ page as "todo help VERB". An unknown topic is a usage error.
 : an unknown topic, or more than one
 `
 
-const versionHelp = `todo-version(1) user manual | version {version} {release_hash}
+const versionHelp = `---
+title: todo-version
+section: 7
+header: user manual
+footer: version {version} {release_hash}
+date: {release_date}
+author: R. S. Doiel
+---
 
 # NAME
 
@@ -201,7 +229,14 @@ Writes the version and the git hash it was built from. "-version" and
 : an argument was given
 `
 
-const licenseHelp = `todo-license(1) user manual | version {version} {release_hash}
+const licenseHelp = `---
+title: todo-license
+section: 7
+header: user manual
+footer: version {version} {release_hash}
+date: {release_date}
+author: R. S. Doiel
+---
 
 # NAME
 
@@ -224,7 +259,14 @@ Writes the license text. "-license" and "--license" do the same.
 : an argument was given
 `
 
-const exitStatusHelp = `todo-exit-status(1) user manual | version {version} {release_hash}
+const exitStatusHelp = `---
+title: todo-exit-status
+section: 7
+header: user manual
+footer: version {version} {release_hash}
+date: {release_date}
+author: R. S. Doiel
+---
 
 # NAME
 

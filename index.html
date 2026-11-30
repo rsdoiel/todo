@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>todo</title>
+    <link rel="alternate" type="text/markdown" href="index.md">
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a href="#main-content" class="visually-hidden">skip to main content</a>
+<nav>
+<ul>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="LICENSE">LICENSE</a></li>
+    <li><a href="INSTALL.html">INSTALL</a></li>
+    <li><a href="about.html">About</a></li>
+    <li><a href="https://github.com/rsdoiel/todo">Code Repository</a></li>
+</ul>
+</nav>
+<section id="main-content">
+<h1 id="todo">TODO</h1>
+<p>This project is a simple tool for making and working with a Markdown
+base TODO list. Its main feature is an ability to sync TODO items with
+GitHub via the <code>gh</code> cli.</p>
+<h2 id="concept">concept</h2>
+<p>GitHub provides a tool, <code>gh</code>, for command line interaction
+with the GitHub services. The <code>todo</code> cli uses that to
+retrieve issues and their body from GitHub for a specific project
+(example github.com/rsdoiel/todo). It reads a file in the current
+directory called TODO.md. It then synchronizes any elements that takes
+the form of list delimiter, checkbox, <code>issue {number}</code>. If
+the item is checked locally then it closes the open issue on GitHub with
+the matching issue number. If an issue on GitHub isn’t in the TODO list
+it adds it to the TODO list.</p>
+<h2 id="example-todo.md-file-for-github.comrsdoieltodo">Example TODO.md
+file for github.com/rsdoiel/todo</h2>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu"># Action Items</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="va">[x]</span> Draft a README.md for the project.</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="va">[ ]</span> Revise the draft README.md for the project.</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">## GitHub</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="va">[ ]</span> issue #1 Prototype the todo cli</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>      The prototype should contain both a command line DSL and a TUI when completed.</span></code></pre></div>
+</section>
+<footer>
+<p>todo. This page is also published as <a href="index.md">Markdown</a>.</p>
+</footer>
+</body>
+</html>
