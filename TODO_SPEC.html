@@ -40,8 +40,9 @@ class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb1-1"><
 checked.</li>
 <li>The first line is the item’s title.</li>
 <li>Indented lines that follow belong to the item. They are indented to
-line up under the title text, six columns after the <code>-</code>. They
-hold the item’s body, and any child list items.</li>
+line up under the title text, six columns after the <code>-</code>, and
+any indentation is accepted when reading. They hold the item’s body, and
+any child list items.</li>
 <li>An item ends at the next item at the same level, a heading, or the
 end of the file.</li>
 <li>Anything in the file that is not an item (headings, paragraphs) is
@@ -94,7 +95,9 @@ The GitHub Project
 <code>https://github.com/orgs/OWNER/projects/N</code>. For example
 <code>## Project caltechlibrary #6</code> is
 <code>https://github.com/orgs/caltechlibrary/projects/6</code>. Items
-under it use the <code>issue OWNER/REPO#N</code> form.
+under it use the <code>issue OWNER/REPO#N</code> form. Not synchronized
+in v0.0.1: <code>todo sync</code> skips the heading with a warning on
+standard error and leaves its items alone.
 </dd>
 </dl>
 <p>Items under any other heading, or before the first heading, are
@@ -111,22 +114,31 @@ never added.</li>
 (<code>todo sync</code>)</h2>
 <p><code>todo sync</code> runs in the directory that holds
 <code>TODO.md</code>. If <code>TODO.md</code> does not exist and the
-repository has open issues, <code>todo sync</code> creates it. For each
+repository has open issues, <code>todo sync</code> creates it, as a
+<code># TODO</code> title and a plain <code>## GitHub</code> heading
+with the issues under it. If it does not exist and there are no open
+issues, nothing is created and the exit status is 66. For each
 <code>GitHub</code> and <code>Project</code> heading, in file order:</p>
 <ol type="1">
 <li><strong>Fetch.</strong> Retrieve the open issues for the heading
 with <code>gh</code>.</li>
 <li><strong>Add.</strong> An open issue with no item under the heading
 is added as an unchecked item, with the issue title and body.</li>
-<li><strong>Update.</strong> An item whose issue is open on GitHub has
-its title and indented body replaced with the issue’s. GitHub is the
-source of truth for synchronized items, so a local edit to the title or
-body of a synchronized item is overwritten.</li>
+<li><strong>Update.</strong> An unchecked item whose issue is open on
+GitHub has its title and indented body replaced with the issue’s, when
+they differ. A checked item is about to close its issue (step 5) and is
+not updated. GitHub is the source of truth for synchronized items, so a
+local edit to the title or body of a synchronized item is
+overwritten.</li>
 <li><strong>Check.</strong> An unchecked item whose issue is closed on
 GitHub is marked checked (<code>- [x]</code>) and kept in the list. Its
 title and body are left as they are. Because closed issues are not in
 the list of open issues, <code>todo sync</code> looks each unchecked
-numbered item up by its number to find this out.</li>
+numbered item that is not in the open list up by its number (one
+<code>gh issue view</code> each) to find this out. Checked items are
+never looked up. An item that names another repository
+(<code>issue OWNER/REPO#N</code>) is looked up by number on every sync,
+checked or not, since the heading’s list does not hold it.</li>
 <li><strong>Close.</strong> A checked (<code>- [x]</code>) item whose
 issue is still open closes that issue with <code>gh</code>, after the
 closing prompt (see Closing an issue).</li>
@@ -136,7 +148,12 @@ and the indented body, then the <code>?</code> is replaced with the new
 issue number.</li>
 </ol>
 <p>After a sync, the file is rewritten with the changes. Text that
-<code>todo</code> did not change is kept as it was.</p>
+<code>todo</code> did not change is kept as it was, byte for byte,
+including line endings; a second sync with nothing new changes nothing.
+The file is written through a temporary file and a rename. A created
+issue’s number is written to the file as soon as the issue exists, so a
+later failure cannot lose it. One line of counts (added, updated,
+checked, closed, created, failed) is written to standard output.</p>
 <h3 id="closing-an-issue">Closing an issue</h3>
 <p>Before closing an issue, <code>todo sync</code> writes the issue’s
 number, title and body to standard output, then the prompt
@@ -151,17 +168,19 @@ uses). What is saved, less that first line if it is still there, is the
 closing comment sent with <code>gh issue close --comment</code>. If the
 saved comment is empty, the issue is closed with no comment.</li>
 <li><code>n</code>, <code>no</code>, an empty reply, or end of input
-closes the issue with no comment.</li>
+closes the issue with no comment. Any other reply asks again.</li>
 <li>The comment is never written to <code>TODO.md</code>.</li>
 </ul>
 <p>With neither <code>VISUAL</code> nor <code>EDITOR</code> set,
 <code>todo</code> says so on standard error
 (<code>todo: no editor: set VISUAL or EDITOR</code>), does not open
 anything, and asks <code>add a comment? y/n</code> again, so
-<code>n</code> closes the issue with no comment. An issue is never
-closed silently without a comment the author asked for. There is no
-fallback editor. The configuration file that can also name an editor is
-not part of v0.0.1.</p>
+<code>n</code> closes the issue with no comment. If the editor cannot be
+started or exits with an error, <code>todo</code> says so on standard
+error and asks again; what the editor left in the file is not used. An
+issue is never closed silently without a comment the author asked for.
+There is no fallback editor. The configuration file that can also name
+an editor is not part of v0.0.1.</p>
 <h3 id="creating-issues">Creating issues</h3>
 <p>A new issue is made by writing the item with <code>#?</code> in place
 of the number.</p>
@@ -183,20 +202,28 @@ block markup inside <code>TODO.md</code>. <code>todo</code> handles it
 when it writes an item.</p>
 <ul>
 <li><strong>Title.</strong> Leading characters that CommonMark reads as
-block markup are stripped: <code>#</code>, <code>&gt;</code>,
-<code>-</code>, <code>+</code>, <code>*</code>, a number followed by
-<code>.</code>, and a leading <code>[ ]</code> or <code>[x]</code>,
-along with the spaces after them. The title is always one line. Sync
-compares titles after stripping, so an item is not reported as changed
-on every run.</li>
+block markup are stripped, repeatedly: one to six <code>#</code>,
+<code>&gt;</code>, <code>-</code>, <code>+</code>, <code>*</code>, a
+number followed by <code>.</code>, and a leading <code>[ ]</code> or
+<code>[x]</code>, along with the spaces after them. A marker that is not
+followed by a space (<code>-foo</code>, <code>#42 fix</code>,
+<code>*em*</code>, <code>1.5</code>) is not markup and stays;
+<code>&gt;</code> is markup with or without a space. The title is always
+one line: line breaks become single spaces. Sync compares titles after
+stripping, so an item is not reported as changed on every run.</li>
 <li><strong>Body.</strong> Body lines are written at the normal
-continuation indent (six columns). A body line that begins with
-<code>#</code>, <code>&gt;</code>, <code>-</code>, <code>+</code>,
-<code>*</code> or a number followed by <code>.</code> is indented four
-more columns (ten in all), so it stays a plain continuation of the item
-and does not become a heading or a child item.</li>
-<li>Sync does not read a body back from <code>TODO.md</code> (GitHub
-wins), so the extra indent never accumulates. Long lines are not
+continuation indent (six columns), with blank lines at the start and end
+of the body dropped. A body line whose first character after any
+indentation is <code>#</code>, <code>&gt;</code>, <code>-</code>,
+<code>+</code>, <code>*</code> or a number followed by <code>.</code> is
+indented four more columns (ten in all), so it stays a plain
+continuation of the item and does not become a heading or a child item.
+Lines inside a fenced code block are not changed.</li>
+<li>When reading a synchronized item, the four extra columns are taken
+off again, so the body compares equal to GitHub’s and the indent never
+accumulates. A checkbox line indented ten columns or more, or inside a
+fenced block, is part of the body and not a child item; a child item at
+the normal six columns is kept through a sync. Long lines are not
 wrapped.</li>
 </ul>
 <h3 id="open">Open</h3>
@@ -245,7 +272,9 @@ parse.</td>
 <tr>
 <td>66</td>
 <td><code>no_input</code></td>
-<td><code>TODO.md</code> is missing and sync cannot create it.</td>
+<td><code>TODO.md</code> is missing and sync cannot create it (or has no
+open issues to create it from), or a plain <code>## GitHub</code>
+heading has no <code>origin</code> remote to name the repository.</td>
 </tr>
 <tr>
 <td>69</td>
@@ -277,20 +306,26 @@ that fails during a sync.</td>
 name, for example <code>todo: gh is not installed</code>.</li>
 <li>The message says which case it is: <code>gh</code> not installed,
 <code>gh</code> not authenticated (with a hint to run
-<code>gh auth login</code>), or GitHub unreachable. All three exit
-69.</li>
+<code>gh auth login</code>), or GitHub unreachable or the login no
+longer valid. All three exit 69. A <code>gh</code> call that does not
+finish in 60 seconds counts as unreachable.</li>
 <li>Errors are classified where they happen, with wrapped sentinel
 errors. <code>gh</code> not installed is found with
 <code>exec.LookPath</code>, and not authenticated with
-<code>gh auth status</code>. The code never matches the text of
-<code>gh</code>’s messages.</li>
+<code>gh auth token</code>, which reads only local state.
+<code>gh</code> has no exit code that tells an unreachable GitHub from a
+login that no longer works, so a login that <code>gh auth status</code>
+cannot verify is one case, reported as unreachable or no longer valid.
+The code never matches the text of <code>gh</code>’s messages.</li>
 <li><code>todo sync</code> checks for <code>gh</code> and for
 authentication before it reads or changes anything. If either check
 fails, <code>TODO.md</code> is not touched.</li>
 <li>If a <code>gh</code> call fails part way through a sync, the sync
 finishes the work it can, writes the file, prints the counts of what was
-and was not done, and exits with the class of the first failure (74). It
-never exits 0 with failures.</li>
+and was not done, and exits with the class of the first failure (74 for
+a failed call). The first failure is the error line; later ones are one
+line each on standard error. It never exits 0 with failures. An
+open-issue list of 1000 or more is a failure, not a quiet cut-off.</li>
 </ul>
 <h2 id="editing-rules">Editing rules</h2>
 <p>The same rules apply whether an item is changed by the verbs or the

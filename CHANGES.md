@@ -1,7 +1,7 @@
 
 # Change log
 
-## v0.0.1, unreleased
+## v0.0.1, 2026-11-30
 
 First prototype. `todo sync` synchronizes a Markdown `TODO.md` with GitHub issues through the `gh` cli.
 

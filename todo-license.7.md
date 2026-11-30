@@ -2,7 +2,7 @@
 title: todo-license
 section: 7
 header: user manual
-footer: version 0.0.0 b759513
+footer: version 0.0.1 0a3f779
 date: 2026-11-30
 author: R. S. Doiel
 ---

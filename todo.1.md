@@ -2,7 +2,7 @@
 title: todo
 section: 1
 header: user manual
-footer: version 0.0.0 b759513
+footer: version 0.0.1 0a3f779
 date: 2026-11-30
 author: R. S. Doiel
 ---
@@ -66,8 +66,9 @@ VISUAL, EDITOR
   does not parse, or an "issue #?" item with no title
 
 66 (no_input)
-: TODO.md is missing and sync cannot create it, or a plain "## GitHub" heading
-  has no origin remote to name the repository
+: TODO.md is missing and sync cannot create it (or has no open issues to create
+  it from), or a plain "## GitHub" heading has no origin remote to name the
+  repository
 
 69 (unavailable)
 : gh is not installed, gh is not authenticated, or GitHub cannot be reached;
