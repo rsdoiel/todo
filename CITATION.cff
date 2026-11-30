@@ -1,0 +1,19 @@
+
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: todo
+abstract: |-
+  This is a simple program for managing a Markdown based TODO list that can be integrated with GitHub issues.
+authors:
+  - family-names: Doiel
+    given-names: R. S.
+    orcid: 0000-0003-0900-6903
+    email: rsdoiel@thunderbird.com
+
+
+repository-code: "https://github.com/rsdoiel/todo"
+version: 0.0.0
+
+
+

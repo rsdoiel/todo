@@ -1,0 +1,117 @@
+package cli
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/rsdoiel/todo"
+)
+
+// run drives the CLI the way main does and returns the exit code and output.
+func run(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code := Run(args, strings.NewReader(""), &out, &errOut)
+	return code, out.String(), errOut.String()
+}
+
+func TestRunExitCodes(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		code int
+	}{
+		{"no arguments prints help", nil, 0},
+		{"help", []string{"help"}, 0},
+		{"-h", []string{"-h"}, 0},
+		{"-help", []string{"-help"}, 0},
+		{"--help", []string{"--help"}, 0},
+		{"version", []string{"version"}, 0},
+		{"-version", []string{"-version"}, 0},
+		{"--version", []string{"--version"}, 0},
+		{"license", []string{"license"}, 0},
+		{"-license", []string{"-license"}, 0},
+		{"--license", []string{"--license"}, 0},
+		{"unknown verb", []string{"frobnicate"}, 2},
+		{"unknown option", []string{"--frobnicate"}, 2},
+		{"version with surplus argument", []string{"version", "x"}, 2},
+		{"help for unknown topic", []string{"help", "frobnicate"}, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			code, _, errOut := run(t, tt.args...)
+			if code != tt.code {
+				t.Fatalf("exit = %d, want %d (stderr %q)", code, tt.code, errOut)
+			}
+			if tt.code != 0 && !strings.HasPrefix(errOut, "todo: ") {
+				t.Errorf("stderr %q does not start with %q", errOut, "todo: ")
+			}
+		})
+	}
+}
+
+func TestVersionAndLicenseText(t *testing.T) {
+	_, out, _ := run(t, "version")
+	if !strings.Contains(out, todo.Version) {
+		t.Errorf("version output %q lacks %q", out, todo.Version)
+	}
+	_, out, _ = run(t, "license")
+	if !strings.Contains(out, "GNU Affero General Public License") {
+		t.Errorf("license output lacks the license text")
+	}
+}
+
+func TestClassify(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want exitClass
+	}{
+		{"nil is ok", nil, classOK},
+		{"unclassified is internal", errors.New("boom"), classInternal},
+		{"usage", usageErrorf("bad"), classUsage},
+		{"data", dataErrorf("bad"), classData},
+		{"no input", noInputErrorf("bad"), classNoInput},
+		{"unavailable", unavailableErrorf("bad"), classUnavailable},
+		{"io", ioErrorf("bad"), classIO},
+		{"negative", negativeErrorf("bad"), classNegative},
+		{"wrapped keeps class", fmt.Errorf("outer: %w", dataErrorf("inner")), classData},
+		{"outermost class wins", classedAs(classIO, dataErrorf("inner")), classIO},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Classify(tt.err); got != tt.want {
+				t.Errorf("Classify = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestExitCodeNumbers(t *testing.T) {
+	want := map[exitClass]int{
+		classOK: 0, classNegative: 1, classUsage: 2, classData: 65,
+		classNoInput: 66, classUnavailable: 69, classInternal: 70,
+		classIO: 74, classConfig: 78,
+	}
+	for class, code := range want {
+		if class.Code() != code {
+			t.Errorf("%s code = %d, want %d", class, class.Code(), code)
+		}
+	}
+}
+
+func TestSentinelsAreFoundByErrorsIs(t *testing.T) {
+	err := fmt.Errorf("sync: %w", ErrGHNotInstalled)
+	if !errors.Is(err, ErrGHNotInstalled) {
+		t.Fatal("wrapped sentinel not found")
+	}
+	if Classify(err) != classUnavailable {
+		t.Errorf("gh not installed classifies as %v, want unavailable", Classify(err))
+	}
+	if Classify(ErrGHNotAuthenticated) != classUnavailable {
+		t.Errorf("gh not authenticated must be unavailable")
+	}
+}
