@@ -12,9 +12,9 @@ const (
     ReleaseDate = "2026-11-30"
 
     // ReleaseHash, the Git hash when version.go was generated
-    ReleaseHash = "3feba0f"
+    ReleaseHash = "98d27dc"
     LicenseText = `
-cmarkfind is a Go module for implementing static site search using CommonMark documents
+todo is a simple program for managing a Markdown based TODO list that can be integrated with GitHub issues
 Copyright (C) 2026 R. S. Doiel
 
 This program is free software: you can redistribute it and/or modify
