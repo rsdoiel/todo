@@ -563,9 +563,10 @@ Standard output is empty when nothing would change. Otherwise it is the change
 to TODO.md as a unified diff, the file as it is against the file as sync would
 write it, and a last line of counts like sync's, starting "diff:".
 
-A change that is not in the file (closing the issue of a checked item, creating
-the issue of an "issue #?" item) shows in the counts, and so makes the answer
-"no".
+A change that is not in the file comes after the diff, one line each: "close
+OWNER/REPO#N TITLE" for a checked item whose issue is still open, and
+"create OWNER/REPO TITLE" for an "issue #?" item (a new issue has no number
+yet, so its item shows no change in the diff). Each makes the answer "no".
 
 # EXIT STATUS
 

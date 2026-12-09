@@ -76,3 +76,31 @@ func TestDiffVerb(t *testing.T) {
 		}
 	})
 }
+
+func TestDiffShowsTheChangesOnGitHub(t *testing.T) {
+	const src = "## GitHub a/b\n- [x] issue #4 done\n- [ ] issue #? Brand new\n      its body\n"
+	p := newProject(t, src)
+	p.gh.On(t, "issue_list", `[{"number":4,"title":"done","body":"","state":"OPEN"}]`, "", 0)
+	code, out, errOut := p.run("", "diff")
+	if code != 1 || errOut != "" {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	// The file does not change, so there is no diff, only the GitHub side.
+	want := "close a/b#4 done\ncreate a/b Brand new\ndiff: 0 added, 0 updated, 0 checked, 1 closed, 1 created, 0 failed\n"
+	if out != want {
+		t.Errorf("stdout:\n%s\nwant:\n%s", out, want)
+	}
+	if p.todo() != src {
+		t.Errorf("TODO.md changed")
+	}
+}
+
+func TestDiffPutsTheFileDiffBeforeTheGitHubLines(t *testing.T) {
+	p := newProject(t, "## GitHub a/b\n- [x] issue #4 done\n")
+	p.gh.On(t, "issue_list", `[{"number":4,"title":"done","body":"","state":"OPEN"},{"number":5,"title":"Added","body":"","state":"OPEN"}]`, "", 0)
+	_, out, _ := p.run("", "diff")
+	i, j, k := strings.Index(out, "+- [ ] issue #5"), strings.Index(out, "close a/b#4"), strings.Index(out, "diff: ")
+	if i < 0 || j < i || k < j {
+		t.Errorf("order wrong:\n%s", out)
+	}
+}

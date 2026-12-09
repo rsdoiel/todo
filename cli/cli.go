@@ -80,6 +80,9 @@ func dispatch(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			if _, err := fmt.Fprint(stdout, d); err != nil {
 				return classedAs(classIO, err)
 			}
+			for _, a := range s.Actions {
+				fmt.Fprintln(stdout, a)
+			}
 			fmt.Fprintf(stdout, "diff: %d added, %d updated, %d checked, %d closed, %d created, %d failed\n",
 				sum.Added, sum.Updated, sum.Checked, sum.Closed, sum.Created, sum.Failed)
 			return errDiffers
