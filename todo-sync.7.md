@@ -88,7 +88,8 @@ and exits with the class of the first.
 : success; a sync that changes nothing is 0
 
 1 (negative)
-: the command ran correctly and the answer is no; nothing in this version returns it
+: the command ran correctly and the answer is no: "todo diff" found that a sync
+  would change something
 
 2 (usage)
 : bad command line, nothing attempted: unknown verb or option, wrong argument count

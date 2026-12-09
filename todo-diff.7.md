@@ -1,0 +1,46 @@
+---
+title: todo-diff
+section: 7
+header: user manual
+footer: version 0.0.2 98d27dc
+date: 2026-11-30
+author: R. S. Doiel
+---
+
+# NAME
+
+todo diff
+
+# SYNOPSIS
+
+todo diff
+
+# DESCRIPTION
+
+Says what "todo sync" would change, and changes nothing. It reads TODO.md and
+asks GitHub, with calls that only read, then stops before anything is written
+or sent: TODO.md is not written, no issue is created or closed, and the closing
+question is not asked. gh must be logged in, as for sync.
+
+Standard output is empty when nothing would change. Otherwise it is the change
+to TODO.md as a unified diff, the file as it is against the file as sync would
+write it, and a last line of counts like sync's, starting "diff:".
+
+A change that is not in the file (closing the issue of a checked item, creating
+the issue of an "issue #?" item) shows in the counts, and so makes the answer
+"no".
+
+# EXIT STATUS
+
+0 (ok)
+: TODO.md is in step with GitHub: sync would change nothing
+
+1 (negative)
+: the command ran correctly and the answer is no: sync would change something.
+  Nothing is written to standard error.
+
+2 (usage)
+: an argument was given
+
+65, 66, 69, 70, 74
+: as for "todo sync"

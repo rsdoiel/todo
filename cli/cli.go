@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -30,6 +31,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	err := dispatch(args, stdin, stdout, stderr)
 	if err == nil {
 		return 0
+	}
+	if errors.Is(err, errDiffers) {
+		return classNegative.Code()
 	}
 	fmt.Fprintf(stderr, "todo: %v\n", err)
 	return Classify(err).Code()
@@ -61,6 +65,24 @@ func dispatch(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return noArgsVerb("license", rest, stdout, func() error {
 			_, err := fmt.Fprint(stdout, todo.LicenseText)
 			return classedAs(classIO, err)
+		})
+	case "diff":
+		return noArgsVerb("diff", rest, stdout, func() error {
+			s := &todo.Syncer{Dir: ".", Client: github.New("."), Out: stdout, Err: stderr, DryRun: true}
+			sum, err := s.Run()
+			if err != nil {
+				return err
+			}
+			d := todo.UnifiedDiff(todo.FileName, todo.FileName+" (after sync)", s.Before, s.After)
+			if d == "" && len(s.Actions) == 0 {
+				return nil
+			}
+			if _, err := fmt.Fprint(stdout, d); err != nil {
+				return classedAs(classIO, err)
+			}
+			fmt.Fprintf(stdout, "diff: %d added, %d updated, %d checked, %d closed, %d created, %d failed\n",
+				sum.Added, sum.Updated, sum.Checked, sum.Closed, sum.Created, sum.Failed)
+			return errDiffers
 		})
 	case "check":
 		return noArgsVerb("check", rest, stdout, func() error {

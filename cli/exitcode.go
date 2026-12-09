@@ -92,7 +92,12 @@ func noInputErrorf(format string, a ...any) error {
 func unavailableErrorf(format string, a ...any) error {
 	return classErrorf(classUnavailable, format, a...)
 }
-func ioErrorf(format string, a ...any) error       { return classErrorf(classIO, format, a...) }
+func ioErrorf(format string, a ...any) error { return classErrorf(classIO, format, a...) }
+
+// errDiffers is what `todo diff` returns when a sync would change something:
+// exit 1, with nothing on standard error.
+var errDiffers = classErrorf(classNegative, "a sync would change something")
+
 func negativeErrorf(format string, a ...any) error { return classErrorf(classNegative, format, a...) }
 
 /** Classify returns the exit class of err: classOK for nil, the class of the

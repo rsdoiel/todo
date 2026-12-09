@@ -287,7 +287,7 @@ func indexTopics(t *testing.T, verb string) []string {
 
 func TestHelpIndexListsTopicsWithDescriptions(t *testing.T) {
 	names := indexTopics(t, "index")
-	for _, want := range []string{"sync", "check", "help", "version", "license", "exit-status", "items", "headings"} {
+	for _, want := range []string{"sync", "diff", "check", "help", "version", "license", "exit-status", "items", "headings"} {
 		found := false
 		for _, n := range names {
 			found = found || n == want

@@ -55,6 +55,15 @@ type Syncer struct {
 	Out    io.Writer
 	Err    io.Writer
 
+	// DryRun reads GitHub and decides what a sync would do, then stops: it does
+	// not write TODO.md, close or create an issue, or ask the closing question.
+	// Before and After are then TODO.md as it is and as a sync would write it,
+	// and Actions names the changes on GitHub, which are not in the file.
+	DryRun  bool
+	Before  []byte
+	After   []byte
+	Actions []string
+
 	// Origin reads the host and OWNER/REPO of the origin remote; github.Origin when nil.
 	Origin func(dir string) (host, repo string, err error)
 
@@ -97,6 +106,7 @@ func (s *Syncer) Run() (Summary, error) {
 	}
 	s.reader = bufio.NewReader(s.In)
 	s.sum, s.failures = Summary{}, nil
+	s.Before, s.After, s.Actions = nil, nil, nil
 
 	if err := s.Client.Preflight(); err != nil {
 		return s.sum, err
@@ -124,7 +134,7 @@ func (s *Syncer) Run() (Summary, error) {
 		return s.sum, err
 	}
 	if needs.read {
-		if err := s.Client.ProjectAccess(needs.write); err != nil {
+		if err := s.Client.ProjectAccess(needs.write && !s.DryRun); err != nil {
 			return s.sum, err
 		}
 	}
@@ -152,6 +162,18 @@ func (s *Syncer) Run() (Summary, error) {
 		s.addGitHubSection(doc)
 	}
 
+	if s.DryRun {
+		s.Before, s.After = original, doc.Bytes()
+		s.reportFailures()
+		if len(s.failures) > 0 {
+			return s.sum, s.failures[0]
+		}
+		if creating && s.sum.Added == 0 {
+			return s.sum, fmt.Errorf("%w: and the repository has no open issues to create it from", ErrMissing)
+		}
+		return s.sum, nil
+	}
+
 	changed := string(doc.Bytes()) != string(original)
 	if creating && s.sum.Added == 0 {
 		changed = false
@@ -176,6 +198,12 @@ func (s *Syncer) Run() (Summary, error) {
 func (s *Syncer) report() {
 	fmt.Fprintf(s.Out, "sync: %d added, %d updated, %d checked, %d closed, %d created, %d failed\n",
 		s.sum.Added, s.sum.Updated, s.sum.Checked, s.sum.Closed, s.sum.Created, s.sum.Failed)
+	s.reportFailures()
+}
+
+// reportFailures prints every failure after the first, which the caller
+// prints as the error.
+func (s *Syncer) reportFailures() {
 	for _, err := range s.failures[min(1, len(s.failures)):] {
 		fmt.Fprintf(s.Err, "todo: %v\n", err)
 	}
@@ -358,6 +386,11 @@ func (s *Syncer) syncSection(sec *Section, repo string, save func() error) error
 	s.addIssues(sec, wanted, have, isProject)
 
 	for _, c := range closes {
+		if s.DryRun {
+			s.Actions = append(s.Actions, fmt.Sprintf("close %s %s", key(c.repo, c.issue.Number), c.issue.Title))
+			s.sum.Closed++
+			continue
+		}
 		comment := s.askComment(c.issue)
 		if err := s.Client.Close(c.repo, c.issue.Number, comment); err != nil {
 			s.fail(err)
@@ -370,6 +403,11 @@ func (s *Syncer) syncSection(sec *Section, repo string, save func() error) error
 		eff := it.Ref.Repo
 		if eff == "" {
 			eff = repo
+		}
+		if s.DryRun {
+			s.Actions = append(s.Actions, fmt.Sprintf("create %s %s", eff, it.Title))
+			s.sum.Created++
+			continue
 		}
 		n, url, err := s.Client.Create(eff, it.Title, strings.Join(FormatBody(strings.Join(it.Body, "\n")), "\n"))
 		if err != nil {

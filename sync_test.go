@@ -1333,3 +1333,60 @@ func TestSyncCreateUnderAnAssigneeHeadingAndAlongsideAGitHubHeading(t *testing.T
 		t.Errorf("item-add calls = %q: only the Project heading's issue is added to a project", adds)
 	}
 }
+
+// A dry run reads GitHub and decides, and then neither writes the file, nor
+// closes or creates an issue, nor asks the closing question.
+func TestDryRunChangesNothingAndRecordsWhatSyncWouldDo(t *testing.T) {
+	const src = "## GitHub a/b\n- [ ] issue #1 old title\n- [x] issue #2 to close\n- [ ] issue #? Brand new\n      its body\n"
+	e := setup(t, src)
+	e.list(open(1, "new title", ""), open(2, "to close", ""), open(3, "added upstream", ""))
+	s := &Syncer{Dir: e.dir, Client: github.New(e.dir), Out: &e.out, Err: &e.errb, DryRun: true}
+	sum, err := s.Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.expectFile(src)
+	if sum.Added != 1 || sum.Updated != 1 || sum.Closed != 1 || sum.Created != 1 {
+		t.Errorf("summary = %+v", sum)
+	}
+	want := "## GitHub a/b\n- [ ] issue #1 new title\n- [x] issue #2 to close\n- [ ] issue #? Brand new\n      its body\n- [ ] issue #3 added upstream\n"
+	if string(s.After) != want || string(s.Before) != src {
+		t.Errorf("before %q after %q", s.Before, s.After)
+	}
+	if len(s.Actions) != 2 || s.Actions[0] != "close a/b#2 to close" || s.Actions[1] != "create a/b Brand new" {
+		t.Errorf("actions = %q", s.Actions)
+	}
+	for _, c := range e.issueCalls() {
+		if !strings.HasPrefix(c, "issue list") && !strings.HasPrefix(c, "issue view") {
+			t.Errorf("a dry run made the call %q", c)
+		}
+	}
+	if strings.Contains(e.out.String(), "add a comment") {
+		t.Errorf("a dry run asked the closing question: %q", e.out.String())
+	}
+}
+
+func TestDryRunWithNothingToDoHasNoChanges(t *testing.T) {
+	const src = "## GitHub a/b\n- [ ] issue #1 same\n"
+	e := setup(t, src)
+	e.list(open(1, "same", ""))
+	s := &Syncer{Dir: e.dir, Client: github.New(e.dir), Out: &e.out, Err: &e.errb, DryRun: true}
+	if _, err := s.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if string(s.After) != src || len(s.Actions) != 0 {
+		t.Errorf("after %q actions %q", s.After, s.Actions)
+	}
+}
+
+func TestDryRunOnAProjectCreateDoesNotNeedWriteScope(t *testing.T) {
+	e := setup(t, "## Project org/6\n- [ ] issue o/r#? New\n")
+	e.projectList("project_item-list")
+	s := &Syncer{Dir: e.dir, Client: github.New(e.dir), Out: &e.out, Err: &e.errb, DryRun: true}
+	if _, err := s.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Actions) != 1 || s.Actions[0] != "create o/r New" {
+		t.Errorf("actions = %q", s.Actions)
+	}
+}

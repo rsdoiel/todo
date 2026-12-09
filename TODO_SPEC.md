@@ -200,7 +200,7 @@ Standard output has two parts, and nothing at all when nothing would change.
    `create o/r Title` for an `issue #?` item. A new issue has no number yet, so
    the diff shows its item unchanged.
 
-A last line gives the same counts `todo sync` prints, as `diff:` in place of
+When anything would change, a last line gives the same counts `todo sync` prints, as `diff:` in place of
 `sync:`.
 
 A failed `gh` call is reported as in sync, and the diff covers what could be

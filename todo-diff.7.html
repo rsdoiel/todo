@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>todo-diff(7) — todo</title>
+    <link rel="alternate" type="text/markdown" href="todo-diff.7.md">
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a href="#main-content" class="visually-hidden">skip to main content</a>
+<nav>
+<ul>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="LICENSE">LICENSE</a></li>
+    <li><a href="INSTALL.html">INSTALL</a></li>
+    <li><a href="about.html">About</a></li>
+    <li><a href="https://github.com/rsdoiel/todo">Code Repository</a></li>
+</ul>
+</nav>
+<section id="main-content">
+<h1 id="name">NAME</h1>
+<p>todo diff</p>
+<h1 id="synopsis">SYNOPSIS</h1>
+<p>todo diff</p>
+<h1 id="description">DESCRIPTION</h1>
+<p>Says what “todo sync” would change, and changes nothing. It reads
+TODO.md and asks GitHub, with calls that only read, then stops before
+anything is written or sent: TODO.md is not written, no issue is created
+or closed, and the closing question is not asked. gh must be logged in,
+as for sync.</p>
+<p>Standard output is empty when nothing would change. Otherwise it is
+the change to TODO.md as a unified diff, the file as it is against the
+file as sync would write it, and a last line of counts like sync’s,
+starting “diff:”.</p>
+<p>A change that is not in the file (closing the issue of a checked
+item, creating the issue of an “issue #?” item) shows in the counts, and
+so makes the answer “no”.</p>
+<h1 id="exit-status">EXIT STATUS</h1>
+<dl>
+<dt>0 (ok)</dt>
+<dd>
+TODO.md is in step with GitHub: sync would change nothing
+</dd>
+<dt>1 (negative)</dt>
+<dd>
+the command ran correctly and the answer is no: sync would change
+something. Nothing is written to standard error.
+</dd>
+<dt>2 (usage)</dt>
+<dd>
+an argument was given
+</dd>
+<dt>65, 66, 69, 70, 74</dt>
+<dd>
+as for “todo sync”
+</dd>
+</dl>
+</section>
+<footer>
+<p>todo. This page is also published as <a href="todo-diff.7.md">Markdown</a>.</p>
+</footer>
+</body>
+</html>

@@ -14,7 +14,8 @@ const exitStatusTable = `0 (ok)
 : success; a sync that changes nothing is 0
 
 1 (negative)
-: the command ran correctly and the answer is no; nothing in this version returns it
+: the command ran correctly and the answer is no: "todo diff" found that a sync
+  would change something
 
 2 (usage)
 : bad command line, nothing attempted: unknown verb or option, wrong argument count
@@ -78,6 +79,9 @@ Run it in the directory that holds TODO.md.
 sync
 : synchronize TODO.md with GitHub issues
 
+diff
+: show what sync would change, and change nothing
+
 check
 : check that TODO.md can be read, and show what is linked to GitHub
 
@@ -95,7 +99,7 @@ as verbs.
 
 # TOPICS
 
-sync, check, items, headings, help, version, license, exit-status
+sync, diff, check, items, headings, help, version, license, exit-status
 ("todo help index" lists them with a line each)
 
 # ENVIRONMENT
@@ -218,7 +222,7 @@ todo VERB -h
 # DESCRIPTION
 
 Shows the index page, or the page for one topic: sync, help, version,
-license, check, items, headings or exit-status; "todo help index" (or "topics")
+license, diff, check, items, headings or exit-status; "todo help index" (or "topics")
 lists them with a line each. "todo VERB -h", "-help" and "--help" show the same
 page as "todo help VERB". An unknown topic is a usage error.
 
@@ -452,6 +456,7 @@ what a sync does under each, and "todo help items" for the item format.
 // checks it), and every entry has a page in topics.
 var topicList = []struct{ name, desc string }{
 	{"sync", "synchronize TODO.md with GitHub issues"},
+	{"diff", "show what a sync would change, and change nothing"},
 	{"check", "check that TODO.md can be read and see what is linked to GitHub"},
 	{"items", "what an item looks like and how to add a new issue"},
 	{"headings", "the ## GitHub and ## Project headings"},
@@ -530,8 +535,57 @@ stops at the first.
 : TODO.md is missing, or a plain "## GitHub" heading has no origin remote
 `
 
+const diffHelp = `---
+title: todo-diff
+section: 7
+header: user manual
+footer: version {version} {release_hash}
+date: {release_date}
+author: R. S. Doiel
+---
+
+# NAME
+
+todo diff
+
+# SYNOPSIS
+
+todo diff
+
+# DESCRIPTION
+
+Says what "todo sync" would change, and changes nothing. It reads TODO.md and
+asks GitHub, with calls that only read, then stops before anything is written
+or sent: TODO.md is not written, no issue is created or closed, and the closing
+question is not asked. gh must be logged in, as for sync.
+
+Standard output is empty when nothing would change. Otherwise it is the change
+to TODO.md as a unified diff, the file as it is against the file as sync would
+write it, and a last line of counts like sync's, starting "diff:".
+
+A change that is not in the file (closing the issue of a checked item, creating
+the issue of an "issue #?" item) shows in the counts, and so makes the answer
+"no".
+
+# EXIT STATUS
+
+0 (ok)
+: TODO.md is in step with GitHub: sync would change nothing
+
+1 (negative)
+: the command ran correctly and the answer is no: sync would change something.
+  Nothing is written to standard error.
+
+2 (usage)
+: an argument was given
+
+65, 66, 69, 70, 74
+: as for "todo sync"
+`
+
 var topics = map[string]string{
 	"sync":        syncHelp,
+	"diff":        diffHelp,
 	"check":       checkHelp,
 	"items":       itemsHelp,
 	"headings":    headingsHelp,
