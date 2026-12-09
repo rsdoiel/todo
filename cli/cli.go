@@ -62,6 +62,15 @@ func dispatch(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			_, err := fmt.Fprint(stdout, todo.LicenseText)
 			return classedAs(classIO, err)
 		})
+	case "check":
+		return noArgsVerb("check", rest, stdout, func() error {
+			r, err := todo.Check(".", nil)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprint(stdout, r)
+			return classedAs(classIO, err)
+		})
 	case "sync":
 		return noArgsVerb("sync", rest, stdout, func() error {
 			s := &todo.Syncer{Dir: ".", Client: github.New("."), In: stdin, Out: stdout, Err: stderr}

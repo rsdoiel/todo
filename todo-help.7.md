@@ -20,7 +20,7 @@ todo VERB -h
 # DESCRIPTION
 
 Shows the index page, or the page for one topic: sync, help, version,
-license, items, headings or exit-status; "todo help index" (or "topics")
+license, check, items, headings or exit-status; "todo help index" (or "topics")
 lists them with a line each. "todo VERB -h", "-help" and "--help" show the same
 page as "todo help VERB". An unknown topic is a usage error.
 

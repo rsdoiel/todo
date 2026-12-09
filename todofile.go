@@ -109,6 +109,7 @@ type Item struct {
  */
 type Section struct {
 	Heading string
+	Line    int // the heading's line in the file; 0 for the preamble
 	Source  Source
 	Items   []*Item
 
@@ -373,7 +374,7 @@ func Parse(src []byte) (*Doc, error) {
 			if loc := closingRe.FindStringIndex(text); loc != nil {
 				text = strings.TrimSpace(text[:loc[0]])
 			}
-			cur = &Section{Heading: text, Source: src, doc: d}
+			cur = &Section{Heading: text, Line: i + 1, Source: src, doc: d}
 			cur.seg = &segment{lines: []string{l}, sec: cur}
 			d.segs = append(d.segs, cur.seg)
 			d.sections = append(d.sections, cur)

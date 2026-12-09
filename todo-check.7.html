@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>todo-check(7) — todo</title>
+    <link rel="alternate" type="text/markdown" href="todo-check.7.md">
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a href="#main-content" class="visually-hidden">skip to main content</a>
+<nav>
+<ul>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="LICENSE">LICENSE</a></li>
+    <li><a href="INSTALL.html">INSTALL</a></li>
+    <li><a href="about.html">About</a></li>
+    <li><a href="https://github.com/rsdoiel/todo">Code Repository</a></li>
+</ul>
+</nav>
+<section id="main-content">
+<h1 id="name">NAME</h1>
+<p>todo check</p>
+<h1 id="synopsis">SYNOPSIS</h1>
+<p>todo check</p>
+<h1 id="description">DESCRIPTION</h1>
+<p>Reads the TODO.md in the current directory and says whether todo can
+read it and what in it is tied to GitHub. It changes nothing and does
+not call gh, so it works offline and without a login. A plain “##
+GitHub” heading still needs the origin remote of the git repository
+here, which is read locally.</p>
+<p>It does what “todo sync” does before it sends anything, so a file
+that passes is one sync can read.</p>
+<p>Standard output has one line per “## GitHub” or “## Project” heading,
+then the linkage:</p>
+<pre><code>line 5  ## GitHub (rsdoiel/todo)  4 linked, 1 new, 2 local
+linkage: 4 linked, 1 new; 2 local items under those headings</code></pre>
+<dl>
+<dt>linked</dt>
+<dd>
+an “issue #N” or “issue OWNER/REPO#N” item
+</dd>
+<dt>new</dt>
+<dd>
+an “issue #?” item, which the next sync creates
+</dd>
+<dt>local</dt>
+<dd>
+a checkbox item under the heading with no “issue” reference, a note sync
+never sends
+</dd>
+</dl>
+<p>A file with no linkage prints “linkage: none, sync would send
+nothing”. A TODO list does not have to link to GitHub, so that is exit
+0.</p>
+<p>A note line starts “note:”. It names something valid that was
+probably not meant: a heading such as “## github” that is not read as a
+GitHub or Project heading, and a “## GitHub” or “## Project” heading
+with no items.</p>
+<p>A problem is the same error “todo sync” gives, with the line number,
+and check stops at the first.</p>
+<h1 id="exit-status">EXIT STATUS</h1>
+<dl>
+<dt>0 (ok)</dt>
+<dd>
+the file parses and resolves, linked to GitHub or not
+</dd>
+<dt>2 (usage)</dt>
+<dd>
+an argument was given
+</dd>
+<dt>65 (data)</dt>
+<dd>
+the file is malformed: a heading that does not parse, a bare “issue #N”
+under a “## Project” heading, or “issue #?” with no title
+</dd>
+<dt>66 (no_input)</dt>
+<dd>
+TODO.md is missing, or a plain “## GitHub” heading has no origin remote
+</dd>
+</dl>
+</section>
+<footer>
+<p>todo. This page is also published as <a href="todo-check.7.md">Markdown</a>.</p>
+</footer>
+</body>
+</html>

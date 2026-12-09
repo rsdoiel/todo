@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -285,7 +287,7 @@ func indexTopics(t *testing.T, verb string) []string {
 
 func TestHelpIndexListsTopicsWithDescriptions(t *testing.T) {
 	names := indexTopics(t, "index")
-	for _, want := range []string{"sync", "help", "version", "license", "exit-status", "items", "headings"} {
+	for _, want := range []string{"sync", "check", "help", "version", "license", "exit-status", "items", "headings"} {
 		found := false
 		for _, n := range names {
 			found = found || n == want
@@ -334,5 +336,60 @@ func TestHeadingsTopic(t *testing.T) {
 		if !strings.Contains(out, s) {
 			t.Errorf("headings topic lacks %q", s)
 		}
+	}
+}
+
+// inDir runs the CLI in a scratch directory holding TODO.md, with no gh on PATH,
+// which proves the verb never calls it.
+func inDir(t *testing.T, todoMD string, args ...string) (int, string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	if todoMD != "" {
+		if err := os.WriteFile(filepath.Join(dir, "TODO.md"), []byte(todoMD), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(dir)
+	t.Setenv("PATH", "")
+	return run(t, args...)
+}
+
+func TestCheckVerb(t *testing.T) {
+	tests := []struct {
+		name string
+		md   string
+		args []string
+		code int
+		out  string
+	}{
+		{"linked", "## GitHub a/b\n- [ ] issue #1 x\n", []string{"check"}, 0, "linkage: 1 linked, 0 new; 0 local items"},
+		{"no linkage is 0", "# TODO\n- [ ] note\n", []string{"check"}, 0, "linkage: none, sync would send nothing"},
+		{"malformed is 65", "## GitHub nonsense words\n", []string{"check"}, 65, ""},
+		{"missing is 66", "", []string{"check"}, 66, ""},
+		{"argument is 2", "# TODO\n", []string{"check", "extra"}, 2, ""},
+		{"option is 2", "# TODO\n", []string{"check", "--bogus"}, 2, ""},
+		{"-h shows the topic", "", []string{"check", "-h"}, 0, "todo check"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			code, out, errOut := inDir(t, tt.md, tt.args...)
+			if code != tt.code {
+				t.Fatalf("exit %d, want %d (stdout %q, stderr %q)", code, tt.code, out, errOut)
+			}
+			if !strings.Contains(out, tt.out) {
+				t.Errorf("stdout %q lacks %q", out, tt.out)
+			}
+			if tt.code != 0 && !strings.HasPrefix(errOut, "todo: ") {
+				t.Errorf("stderr %q", errOut)
+			}
+		})
+	}
+}
+
+func TestCheckVerbWritesNothing(t *testing.T) {
+	const src = "## GitHub a/b\n- [ ] issue #? New\n"
+	inDir(t, src, "check")
+	if b, _ := os.ReadFile("TODO.md"); string(b) != src {
+		t.Errorf("TODO.md changed: %q", b)
 	}
 }

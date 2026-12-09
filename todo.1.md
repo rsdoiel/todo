@@ -29,6 +29,9 @@ Run it in the directory that holds TODO.md.
 sync
 : synchronize TODO.md with GitHub issues
 
+check
+: check that TODO.md can be read, and show what is linked to GitHub
+
 help [TOPIC]
 : show this page, or the page for a topic
 
@@ -43,7 +46,7 @@ as verbs.
 
 # TOPICS
 
-sync, items, headings, help, version, license, exit-status
+sync, check, items, headings, help, version, license, exit-status
 ("todo help index" lists them with a line each)
 
 # ENVIRONMENT

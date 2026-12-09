@@ -23,7 +23,7 @@ PROGRAMS = todo
 
 # Every published page, in the order of the table of contents, README.md first:
 # it is the home page. The files in NO_PUBLISH are not pages.
-PAGE_ORDER = README.md TODO_SPEC.md todo.1.md todo-sync.7.md todo-items.7.md todo-headings.7.md todo-help.7.md todo-version.7.md todo-license.7.md todo-exit-status.7.md CHANGES.md INSTALL.md INSTALL_NOTES_macOS.md INSTALL_NOTES_Windows.md about.md
+PAGE_ORDER = README.md TODO_SPEC.md todo.1.md todo-sync.7.md todo-check.7.md todo-items.7.md todo-headings.7.md todo-help.7.md todo-version.7.md todo-license.7.md todo-exit-status.7.md CHANGES.md INSTALL.md INSTALL_NOTES_macOS.md INSTALL_NOTES_Windows.md about.md
 
 # Internal notes stay unpublished. index.md is a copy of README.md.
 NO_PUBLISH = TODO.md index.md

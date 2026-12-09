@@ -21,7 +21,7 @@ MAN_PAGES_3 = $(patsubst %.3.md,%.3,$(wildcard *.3.md))
 
 # TOPICS names the help topics, as `todo help` lists them (a test checks
 # this). Each is written to todo-TOPIC.7.md by `make build`.
-TOPICS = sync items headings help version license exit-status
+TOPICS = sync check items headings help version license exit-status
 
 MAN_PAGES_7 = $(foreach p,$(PROGRAMS),$(addprefix $(p)-,$(addsuffix .7,$(TOPICS))))
 
