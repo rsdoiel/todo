@@ -10,7 +10,7 @@ authors:
 
 
 repository_code: https://github.com/rsdoiel/todo
-version: 0.0.2
+version: 0.0.3
 license_url: https://www.gnu.org/licenses/agpl-3.0.txt
 
 programming_language:
@@ -21,15 +21,15 @@ keywords:
   - Markdown
   - GitHub
 
-date_released: 2026-11-30
+date_released: 2026-12-09
 ---
 
 About this software
 ===================
 
-## todo 0.0.2
+## todo 0.0.3
 
-`todo sync` synchronizes `## Project OWNER/N [@ASSIGNEE]` headings (the open issues of a GitHub Project, optionally only those assigned to a person), including creating issues under them and adding them to the project; it needs the project scope on the gh token. It also adds a plain `## GitHub` heading, with the repository's open issues under it, to a TODO.md that has none, when the directory is a git repository whose origin is on github.com.
+`todo check` reads TODO.md and reports what is tied to GitHub without calling gh; a file with no GitHub linkage is fine. `todo diff` shows what `todo sync` would change (a unified diff of TODO.md, then the close and create lines for GitHub) and exits 1 when a sync would change something. `todo help index` lists the help topics, with new `items` and `headings` topics that say how to add an issue and what becomes its title and body. A new issue is created without leading blank lines in its body.
 
 ## Authors
 

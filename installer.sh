@@ -1,11 +1,11 @@
 #!/bin/sh
-# generated with CMTools 0.0.2 3feba0f
+# generated with CMTools 0.0.3 3392a30
 
 #
 # Set the package name and version to install
 #
 PACKAGE="todo"
-VERSION="0.0.2"
+VERSION="0.0.3"
 GIT_GROUP="rsdoiel"
 RELEASE="https://github.com/$GIT_GROUP/$PACKAGE/releases/tag/v$VERSION"
 if [ "$PKG_VERSION" != "" ]; then

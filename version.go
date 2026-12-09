@@ -6,13 +6,13 @@ import (
 
 const (
     // Version number of release
-    Version = "0.0.2"
+    Version = "0.0.3"
 
     // ReleaseDate, the date version.go was generated
-    ReleaseDate = "2026-11-30"
+    ReleaseDate = "2026-12-09"
 
     // ReleaseHash, the Git hash when version.go was generated
-    ReleaseHash = "98d27dc"
+    ReleaseHash = "3392a30"
     LicenseText = `
 todo is a simple program for managing a Markdown based TODO list that can be integrated with GitHub issues
 Copyright (C) 2026 R. S. Doiel

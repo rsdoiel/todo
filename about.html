@@ -20,15 +20,16 @@
 </nav>
 <section id="main-content">
 <h1 id="about-this-software">About this software</h1>
-<h2 id="todo-0.0.2">todo 0.0.2</h2>
-<p><code>todo sync</code> synchronizes
-<code>## Project OWNER/N [@ASSIGNEE]</code> headings (the open issues of
-a GitHub Project, optionally only those assigned to a person), including
-creating issues under them and adding them to the project; it needs the
-project scope on the gh token. It also adds a plain
-<code>## GitHub</code> heading, with the repository’s open issues under
-it, to a TODO.md that has none, when the directory is a git repository
-whose origin is on github.com.</p>
+<h2 id="todo-0.0.3">todo 0.0.3</h2>
+<p><code>todo check</code> reads TODO.md and reports what is tied to
+GitHub without calling gh; a file with no GitHub linkage is fine.
+<code>todo diff</code> shows what <code>todo sync</code> would change (a
+unified diff of TODO.md, then the close and create lines for GitHub) and
+exits 1 when a sync would change something. <code>todo help index</code>
+lists the help topics, with new <code>items</code> and
+<code>headings</code> topics that say how to add an issue and what
+becomes its title and body. A new issue is created without leading blank
+lines in its body.</p>
 <h2 id="authors">Authors</h2>
 <ul>
 <li><a href="0000-0003-0900-6903">R. S. Doiel</a></li>
