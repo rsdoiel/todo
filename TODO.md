@@ -6,7 +6,7 @@
 
 ## GitHub
 
-- [ ] issue #1 Prototype the todo cli
+- [x] issue #1 Prototype the todo cli
       The prototype should contain both a command line DSL and a TUI when completed.
 - [x] issue #5 Make the manual page say how to add a new issue and what an item looks like
       Found 2026-12-09 while filing items for cmarkfind and wsfn: `todo.1.md` and `todo-sync.7.md` give "6. Create an issue for an item written `issue #?`" in one line and never show an item. A reader cannot tell from the manual where the item goes or what makes it valid. Add to `todo-sync(7)` (and the `sync` topic text in `cli/help.go`, which the page is built from) a section, with a worked example, that says:
