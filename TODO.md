@@ -6,6 +6,8 @@
 
 ## GitHub
 
+- [ ] issue #7 missing standard verbs
+      I expect my cli with verb/sub-verb syntax to support help, license and version as verbs aliasing the -h, -l, -v standard options.
 - [x] issue #1 Prototype the todo cli
       The prototype should contain both a command line DSL and a TUI when completed.
 - [x] issue #5 Make the manual page say how to add a new issue and what an item looks like
