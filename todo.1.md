@@ -2,7 +2,7 @@
 title: todo
 section: 1
 header: user manual
-footer: version 0.0.2 3feba0f
+footer: version 0.0.2 98d27dc
 date: 2026-11-30
 author: R. S. Doiel
 ---
@@ -43,7 +43,8 @@ as verbs.
 
 # TOPICS
 
-sync, help, version, license, exit-status
+sync, items, headings, help, version, license, exit-status
+("todo help index" lists them with a line each)
 
 # ENVIRONMENT
 

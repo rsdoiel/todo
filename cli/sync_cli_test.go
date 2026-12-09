@@ -285,3 +285,53 @@ func TestEveryDocumentedExitCodeIsExercised(t *testing.T) {
 		}
 	}
 }
+
+// The worked example in `todo help items` is what sync really does: the issue
+// is created from the title, the body comes after it, and the "?" becomes the
+// number GitHub assigns.
+func TestItemsTopicExampleIsWhatSyncDoes(t *testing.T) {
+	_, page, _ := run(t, "help", "items")
+	before := "## GitHub\n\n- [ ] issue #? Make the manual say what an item looks like\n" +
+		"      The body is the lines after the title, indented to line up under\n" +
+		"      the title text.\n\n" +
+		"      A blank line inside the body is kept.\n"
+	for _, line := range strings.Split(strings.TrimSpace(before), "\n") {
+		if line != "" && !strings.Contains(page, strings.TrimLeft(line, " ")) {
+			t.Fatalf("page lacks example line %q", line)
+		}
+	}
+	p := newProject(t, before)
+	p.gh.On(t, "issue_list", `[]`, "", 0)
+	p.gh.On(t, "issue_create", "https://github.com/o/r/issues/7\n", "", 0)
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "https://github.com/o/r.git"}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	code, _, errOut := p.run("", "sync")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	if !strings.Contains(p.todo(), "- [ ] issue #7 Make the manual say what an item looks like\n") {
+		t.Errorf("TODO.md = %q", p.todo())
+	}
+}
+
+// A blank line between the title and the body is layout, not body: it is not
+// sent, and the body stops at the first nested checkbox item.
+func TestCreateSendsBodyWithoutLeadingBlankLines(t *testing.T) {
+	p := newProject(t, "## GitHub\n\n- [ ] issue #? A title\n\n      first\n        deeper\n      - [ ] child\n      after child\n")
+	p.gh.On(t, "issue_list", `[]`, "", 0)
+	p.gh.On(t, "issue_create", "https://github.com/o/r/issues/7\n", "", 0)
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "https://github.com/o/r.git"}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	if code, _, errOut := p.run("", "sync"); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	if got, want := p.gh.Stdin(t), "first\n  deeper"; got != want {
+		t.Errorf("body sent = %q, want %q", got, want)
+	}
+}

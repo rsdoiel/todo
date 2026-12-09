@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"sort"
 	"strings"
 
 	"github.com/rsdoiel/todo"
@@ -93,7 +92,8 @@ as verbs.
 
 # TOPICS
 
-sync, help, version, license, exit-status
+sync, items, headings, help, version, license, exit-status
+("todo help index" lists them with a line each)
 
 # ENVIRONMENT
 
@@ -215,7 +215,8 @@ todo VERB -h
 # DESCRIPTION
 
 Shows the index page, or the page for one topic: sync, help, version,
-license or exit-status. "todo VERB -h", "-help" and "--help" show the same
+license, items, headings or exit-status; "todo help index" (or "topics")
+lists them with a line each. "todo VERB -h", "-help" and "--help" show the same
 page as "todo help VERB". An unknown topic is a usage error.
 
 # EXIT STATUS
@@ -310,22 +311,169 @@ standard error, prefixed "todo: ".
 
 ` + exitStatusTable
 
+const itemsHelp = `---
+title: todo-items
+section: 7
+header: user manual
+footer: version {version} {release_hash}
+date: {release_date}
+author: R. S. Doiel
+---
+
+# NAME
+
+todo items
+
+# SYNOPSIS
+
+- [ ] issue #? TITLE
+
+# DESCRIPTION
+
+An item is a Markdown checkbox line. To add a new GitHub issue, write an item
+whose reference is "issue #?" under a "## GitHub" heading in TODO.md, then run
+"todo sync" from the directory that holds TODO.md, with gh logged in:
+
+    ## GitHub
+
+    - [ ] issue #? Make the manual say what an item looks like
+          The body is the lines after the title, indented to line up under
+          the title text.
+
+          A blank line inside the body is kept.
+
+After the sync the "?" is replaced by the number GitHub assigns:
+
+    - [ ] issue #7 Make the manual say what an item looks like
+
+# THE TITLE AND THE BODY
+
+The title is on the checkbox line. An "issue #?" item with no title is an
+error (exit 65).
+
+The body is the lines after it, indented to line up under the title text, six
+columns after the "-"; any indent is accepted when a file is read. Blank lines
+at the start and the end of a body are dropped. A body line that begins with
+"#", ">", "-", "+", "*" or a number and a period is written four columns
+deeper so it stays body text and is not read as a heading, a list or a child
+item; that extra indent is taken off again on the next read.
+
+A new issue's body stops at the first checkbox item nested under the item,
+that is a "- [ ]" or "- [x]" line indented less than ten columns. That
+checkbox and everything after it are not sent: they stay in TODO.md as your own
+sub-tasks, and a sync keeps them. To put a task list in the issue body, write
+those lines at ten columns or more, or inside a fenced code block. The title is
+sent as written, on one line, with no markup removed, so write it as plain
+text.
+
+# WHERE AN ITEM GOES
+
+Only items under a "## GitHub" or "## GitHub OWNER/REPO" heading are sent to
+GitHub, and a plain "## GitHub" means the origin remote of the git repository
+in the current directory. Under a "## Project OWNER/N" heading an item names
+its repository, "issue OWNER/REPO#?", and "issue #?" there is an error (exit
+65). Nothing outside those headings is ever sent to GitHub. See
+"todo help headings".
+
+# AFTER THE FIRST SYNC
+
+The item is an ordinary synchronized item. GitHub is the source of truth for
+it, so a later edit to its title or body in TODO.md is overwritten by GitHub's
+text on the next sync. Edit the issue on GitHub, or edit the item before the
+first sync.
+
+# CLOSING
+
+Checking the box, "- [x]", closes the issue on the next sync, after the
+closing-comment prompt (see "todo help sync").
+
+# EXIT STATUS
+
+0 (ok)
+: success
+
+65 (data)
+: an "issue #?" item with no title, or "issue #?" under a "## Project"
+  heading
+`
+
+const headingsHelp = `---
+title: todo-headings
+section: 7
+header: user manual
+footer: version {version} {release_hash}
+date: {release_date}
+author: R. S. Doiel
+---
+
+# NAME
+
+todo headings
+
+# SYNOPSIS
+
+## GitHub [OWNER/REPO]
+
+## Project OWNER/N [@ASSIGNEE]
+
+# DESCRIPTION
+
+Two headings in TODO.md say which items todo sync sends to GitHub. Items under
+any other heading are local notes and are never changed.
+
+"## GitHub" with no name means the origin remote of the git repository in the
+current directory (exit 66 if it has none). "## GitHub OWNER/REPO" names the
+repository, for example "## GitHub rsdoiel/todo". Items under it are written
+"issue #N", or "issue #?" to create one.
+
+"## Project OWNER/N" synchronizes project number N of OWNER, a user or an
+organization. Each item names its repository: "issue OWNER/REPO#N", or
+"issue OWNER/REPO#?" to create one. "## Project OWNER/N @ASSIGNEE" adds only
+the issues assigned to that GitHub login, or to you with @me. The gh token
+needs the project scope.
+
+A heading that does not parse is an error (exit 65). See "todo help sync" for
+what a sync does under each, and "todo help items" for the item format.
+
+# EXIT STATUS
+
+65 (data)
+: a heading that does not parse, or an item that does not fit its heading
+
+66 (no_input)
+: a plain "## GitHub" heading in a directory with no origin remote
+`
+
+// topicList is the help topics in the order `todo help index` lists them, each
+// with its one-line description. The Makefile's TOPICS is the same list (a test
+// checks it), and every entry has a page in topics.
+var topicList = []struct{ name, desc string }{
+	{"sync", "synchronize TODO.md with GitHub issues"},
+	{"items", "what an item looks like and how to add a new issue"},
+	{"headings", "the ## GitHub and ## Project headings"},
+	{"help", "show the index page or a topic"},
+	{"version", "show the version"},
+	{"license", "show the license"},
+	{"exit-status", "what the exit codes mean"},
+}
+
 var topics = map[string]string{
 	"sync":        syncHelp,
+	"items":       itemsHelp,
+	"headings":    headingsHelp,
 	"help":        helpHelp,
 	"version":     versionHelp,
 	"license":     licenseHelp,
 	"exit-status": exitStatusHelp,
 }
 
-// topicNames lists the topics, sorted, for messages.
-func topicNames() string {
-	var names []string
-	for n := range topics {
-		names = append(names, n)
+// topicIndex is the text of `todo help index`: one line per topic, name then description.
+func topicIndex() string {
+	var b strings.Builder
+	for _, t := range topicList {
+		fmt.Fprintf(&b, "%-12s %s\n", t.name, t.desc)
 	}
-	sort.Strings(names)
-	return strings.Join(names, ", ")
+	return b.String()
 }
 
 func isHelpFlag(arg string) bool { return arg == "-h" || arg == "-help" || arg == "--help" }
@@ -345,10 +493,15 @@ func isHelpFlag(arg string) bool { return arg == "-h" || arg == "-help" || arg =
  */
 func showHelp(stdout io.Writer, topic string) error {
 	text := indexHelp
-	if topic != "" {
+	switch topic {
+	case "":
+	case "index", "topics":
+		_, err := fmt.Fprint(stdout, topicIndex())
+		return classedAs(classIO, err)
+	default:
 		t, ok := topics[topic]
 		if !ok {
-			return usageErrorf("no help topic %q (topics: %s)", topic, topicNames())
+			return usageErrorf("no help for %q (todo help index lists the topics)", topic)
 		}
 		text = t
 	}

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>todo-headings(7) — todo</title>
+    <link rel="alternate" type="text/markdown" href="todo-headings.7.md">
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a href="#main-content" class="visually-hidden">skip to main content</a>
+<nav>
+<ul>
+    <li><a href="index.html">Home</a></li>
+    <li><a href="LICENSE">LICENSE</a></li>
+    <li><a href="INSTALL.html">INSTALL</a></li>
+    <li><a href="about.html">About</a></li>
+    <li><a href="https://github.com/rsdoiel/todo">Code Repository</a></li>
+</ul>
+</nav>
+<section id="main-content">
+<h1 id="name">NAME</h1>
+<p>todo headings</p>
+<h1 id="synopsis">SYNOPSIS</h1>
+<h2 id="github-ownerrepo">GitHub [OWNER/REPO]</h2>
+<h2 id="project-ownern-assignee">Project OWNER/N <span class="citation"
+data-cites="ASSIGNEE">[@ASSIGNEE]</span></h2>
+<h1 id="description">DESCRIPTION</h1>
+<p>Two headings in TODO.md say which items todo sync sends to GitHub.
+Items under any other heading are local notes and are never changed.</p>
+<p>“## GitHub” with no name means the origin remote of the git
+repository in the current directory (exit 66 if it has none). “## GitHub
+OWNER/REPO” names the repository, for example “## GitHub rsdoiel/todo”.
+Items under it are written “issue #N”, or “issue #?” to create one.</p>
+<p>“## Project OWNER/N” synchronizes project number N of OWNER, a user
+or an organization. Each item names its repository: “issue
+OWNER/REPO#N”, or “issue OWNER/REPO#?” to create one. “## Project
+OWNER/N <span class="citation" data-cites="ASSIGNEE">@ASSIGNEE</span>”
+adds only the issues assigned to that GitHub login, or to you with <span
+class="citation" data-cites="me">@me</span>. The gh token needs the
+project scope.</p>
+<p>A heading that does not parse is an error (exit 65). See “todo help
+sync” for what a sync does under each, and “todo help items” for the
+item format.</p>
+<h1 id="exit-status">EXIT STATUS</h1>
+<dl>
+<dt>65 (data)</dt>
+<dd>
+a heading that does not parse, or an item that does not fit its heading
+</dd>
+<dt>66 (no_input)</dt>
+<dd>
+a plain “## GitHub” heading in a directory with no origin remote
+</dd>
+</dl>
+</section>
+<footer>
+<p>todo. This page is also published as <a href="todo-headings.7.md">Markdown</a>.</p>
+</footer>
+</body>
+</html>

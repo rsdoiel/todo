@@ -46,6 +46,170 @@ class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb1-1"><
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="va">[ ]</span> issue #1 Prototype the todo cli</span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>      The prototype should contain both a command line DSL and a TUI when completed.</span></code></pre></div>
+<h2 id="headings">Headings</h2>
+<p><code>todo</code> reads <code>TODO.md</code> as CommonMark, split
+into sections by second level headings. Only a second level heading
+starts a section, and a heading counts only when it is written the plain
+way:</p>
+<ul>
+<li><code>##</code> is at the start of the line (no indent) and is
+followed by a space or a tab. <code>#</code>, <code>###</code> and
+deeper headings do not start a section; an item under a <code>###</code>
+belongs to the <code>##</code> above it. Underlined (Setext) headings
+are not recognized, and neither is a <code>##</code> line inside a
+fenced code block.</li>
+<li>A closing run of <code>#</code> is ignored:
+<code>## GitHub ##</code> is <code>## GitHub</code>.</li>
+<li>The first word is matched exactly, <code>GitHub</code> or
+<code>Project</code>, capitalized as shown. <code>## github</code>,
+<code>## Github notes</code> and every other heading are local.</li>
+</ul>
+<p>An item belongs to the nearest <code>##</code> heading above it.
+Items before the first <code>##</code> heading are local.</p>
+<dl>
+<dt><code>## GitHub</code></dt>
+<dd>
+The repository named by the <code>origin</code> remote of the git
+repository in the current directory. With no <code>origin</code> remote
+this is an error (exit 66).
+</dd>
+<dt><code>## GitHub OWNER/REPO</code></dt>
+<dd>
+That repository, for example <code>## GitHub rsdoiel/todo</code>. One
+file can hold several of these headings.
+</dd>
+<dt><code>## Project OWNER/N</code></dt>
+<dd>
+Project number N of OWNER, a user or an organization, for example
+<code>## Project caltechlibrary/6</code>.
+</dd>
+<dt><code>## Project OWNER/N @ASSIGNEE</code></dt>
+<dd>
+The same project, adding only the issues assigned to ASSIGNEE, a GitHub
+login with a leading <code>@</code>, or <code>@me</code> for whoever
+<code>gh</code> is logged in as. An item already in the file is still
+synchronized whoever it is assigned to.
+</dd>
+</dl>
+<p>A heading whose first word is <code>GitHub</code> or
+<code>Project</code> and that is not one of these four forms is an error
+(exit 65, with the line number), and nothing is sent to GitHub. That
+includes the older spelling <code>## Project OWNER #N</code>, extra
+words after <code>## GitHub OWNER/REPO</code>, and a missing or
+non-positive project number. Items under any other heading are local
+notes: <code>todo sync</code> never reads them to GitHub or changes
+them.</p>
+<h2 id="items">Items</h2>
+<p>An item is a list entry with a checkbox: <code>- [ ]</code> is open
+and <code>- [x]</code> is checked. Only <code>-</code> is read as the
+bullet. A line that is not a checkbox item belongs to the item above it
+if it is indented, and is otherwise just text that <code>todo</code>
+leaves alone.</p>
+<p>An item under a <code>## GitHub</code> or <code>## Project</code>
+heading is synchronized only if it starts with <code>issue</code> and a
+reference after the checkbox:</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th scope="col">Written</th>
+<th scope="col">Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>- [ ] issue #12 Title</code></td>
+<td>issue 12 of the repository named by the <code>## GitHub</code>
+heading</td>
+</tr>
+<tr>
+<td><code>- [ ] issue owner/repo#12 Title</code></td>
+<td>issue 12 of a named repository (use this under
+<code>## Project</code>)</td>
+</tr>
+<tr>
+<td><code>- [ ] issue #? Title</code></td>
+<td>a new issue, created by the next <code>todo sync</code></td>
+</tr>
+<tr>
+<td><code>- [ ] issue owner/repo#? Title</code></td>
+<td>a new issue in that repository, added to the project</td>
+</tr>
+</tbody>
+</table>
+<p>A checkbox item under those headings without <code>issue</code> and a
+reference is a local note.</p>
+<h2 id="adding-an-issue">Adding an issue</h2>
+<p>Under a <code>## GitHub</code> heading, write an item with
+<code>#?</code> where the number goes, then run <code>todo sync</code>
+in the directory that holds <code>TODO.md</code>, with <code>gh</code>
+logged in:</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">## GitHub</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="va">[ ]</span> issue #? Make the manual say what an item looks like</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>      The body is the lines after the title, indented to line up under the</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>      title text.</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="in">      A blank line inside the body is kept.</span></span></code></pre></div>
+<p>Sync runs <code>gh issue create</code> and writes the number GitHub
+assigns in place of the <code>?</code>:</p>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="va">[ ]</span> issue #7 Make the manual say what an item looks like</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>      The body is the lines after the title, indented to line up under the</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>      title text.</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="in">      A blank line inside the body is kept.</span></span></code></pre></div>
+<h3 id="what-becomes-the-issue-title">What becomes the issue title</h3>
+<p>The title is the rest of the checkbox line after the reference, as
+written. It is one line, and it is sent as it is, without any markup
+removed. Write it as plain text: a title that starts with
+<code>#</code>, <code>&gt;</code>, <code>-</code>, <code>+</code>,
+<code>*</code>, a number and a period, or <code>[ ]</code> is sent with
+that start, but when <code>todo sync</code> next reads the issue back it
+strips them from the line in <code>TODO.md</code>, so the file and
+GitHub then disagree. A title cannot continue onto the next line; the
+next line is the body. An item with <code>issue #?</code> and no title
+is an error (exit 65) and nothing is created.</p>
+<h3 id="what-becomes-the-issue-body">What becomes the issue body</h3>
+<p>The body is the indented lines that follow the title line, up to the
+first checkbox item nested under it.</p>
+<ul>
+<li>Lines are indented to line up under the title text, six columns
+after the <code>-</code>. Any indent is accepted when reading; up to six
+columns are removed from each line, and any further indent is kept as
+part of the text, so an indented code block stays indented.</li>
+<li>A body ends at the next item at the same level, a heading, or the
+end of the file. Blank lines at the end are not part of it, and blank
+lines inside it are kept.</li>
+<li>The first checkbox line indented less than ten columns starts a
+child item. The child item and everything after it are not sent: they
+stay in <code>TODO.md</code> as your own sub-tasks. To put a task list
+in the issue body, write those lines at ten columns or more (four
+columns deeper than the rest of the body), or put them in a fenced code
+block.</li>
+<li>That four column step is the rule for any body line that begins with
+<code>#</code>, <code>&gt;</code>, <code>-</code>, <code>+</code>,
+<code>*</code> or a number and a period: written four columns deeper
+than the body, it is read as body text and not as a heading, a quote or
+a list, and the four columns are removed before the body is sent. Lines
+inside a fenced code block are never changed.</li>
+<li>An issue with no body lines is created with an empty body.</li>
+</ul>
+<h3 id="after-the-first-sync">After the first sync</h3>
+<p>The item is an ordinary synchronized item. GitHub is the source of
+truth for its title and body, so a later edit to either in
+<code>TODO.md</code> is overwritten by GitHub’s text on the next sync.
+Edit the issue on GitHub, or edit the item before the first sync. The
+one exception is nested checkbox items: they are yours, and a sync keeps
+them.</p>
+<p>Checking the box (<code>- [x]</code>) closes the issue on the next
+sync. First <code>todo</code> shows the issue and asks
+<code>add a comment? y/n</code>; <code>y</code> opens
+<code>VISUAL</code> or <code>EDITOR</code> for a closing comment.</p>
 </section>
 <footer>
 <p>todo. This page is also published as <a href="index.md">Markdown</a>.</p>

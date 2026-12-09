@@ -371,7 +371,7 @@ func (s *Syncer) syncSection(sec *Section, repo string, save func() error) error
 		if eff == "" {
 			eff = repo
 		}
-		n, url, err := s.Client.Create(eff, it.Title, strings.Join(it.Body, "\n"))
+		n, url, err := s.Client.Create(eff, it.Title, strings.Join(FormatBody(strings.Join(it.Body, "\n")), "\n"))
 		if err != nil {
 			s.fail(err)
 			continue

@@ -10,6 +10,8 @@
 			<outline text="TODO.md specification" url="https://rsdoiel.github.io/todo/TODO_SPEC.md"></outline>
 			<outline text="todo(1)" url="https://rsdoiel.github.io/todo/todo.1.md"></outline>
 			<outline text="todo-sync(7)" url="https://rsdoiel.github.io/todo/todo-sync.7.md"></outline>
+			<outline text="todo-items(7)" url="https://rsdoiel.github.io/todo/todo-items.7.md"></outline>
+			<outline text="todo-headings(7)" url="https://rsdoiel.github.io/todo/todo-headings.7.md"></outline>
 			<outline text="todo-help(7)" url="https://rsdoiel.github.io/todo/todo-help.7.md"></outline>
 			<outline text="todo-version(7)" url="https://rsdoiel.github.io/todo/todo-version.7.md"></outline>
 			<outline text="todo-license(7)" url="https://rsdoiel.github.io/todo/todo-license.7.md"></outline>

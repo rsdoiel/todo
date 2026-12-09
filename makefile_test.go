@@ -129,3 +129,32 @@ func TestWebsiteMakPrograms(t *testing.T) {
 		t.Errorf("Makefile PROGRAMS = %q, website.mak PROGRAMS = %q", a, b)
 	}
 }
+
+// TestMakefileTopicsMatchHelpIndex keeps the TOPICS list the build uses in step
+// with `todo help index`.
+func TestMakefileTopicsMatchHelpIndex(t *testing.T) {
+	mk, err := os.ReadFile("Makefile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var topics string
+	for _, line := range strings.Split(string(mk), "\n") {
+		if strings.HasPrefix(line, "TOPICS =") {
+			topics = strings.TrimSpace(strings.TrimPrefix(line, "TOPICS ="))
+		}
+	}
+	out, err := exec.Command("go", "run", "./cmd/todo", "help", "index").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if f := strings.Fields(line); len(f) > 0 {
+			names = append(names, f[0])
+		}
+	}
+	got := strings.Join(names, " ")
+	if got != topics {
+		t.Errorf("Makefile TOPICS = %q, help index = %q", topics, got)
+	}
+}

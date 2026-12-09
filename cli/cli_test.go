@@ -263,3 +263,76 @@ func TestHelpDescribesProjectHeadings(t *testing.T) {
 		}
 	}
 }
+
+// indexTopics reads the topic names from `help index`: the first word of each line.
+func indexTopics(t *testing.T, verb string) []string {
+	t.Helper()
+	code, out, errOut := run(t, "help", verb)
+	if code != 0 || errOut != "" {
+		t.Fatalf("help %s: exit %d, stderr %q", verb, code, errOut)
+	}
+	var names []string
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			t.Errorf("help %s: line %q lacks a description", verb, line)
+			continue
+		}
+		names = append(names, f[0])
+	}
+	return names
+}
+
+func TestHelpIndexListsTopicsWithDescriptions(t *testing.T) {
+	names := indexTopics(t, "index")
+	for _, want := range []string{"sync", "help", "version", "license", "exit-status", "items", "headings"} {
+		found := false
+		for _, n := range names {
+			found = found || n == want
+		}
+		if !found {
+			t.Errorf("help index lacks %q: %v", want, names)
+		}
+	}
+	// "topics" is an alias for "index".
+	_, a, _ := run(t, "help", "index")
+	_, b, _ := run(t, "help", "topics")
+	if a != b {
+		t.Errorf("help topics differs from help index")
+	}
+}
+
+// Every listed topic has a page, so a topic's text and the listing cannot drift.
+func TestEveryIndexedTopicHasAPage(t *testing.T) {
+	for _, n := range indexTopics(t, "index") {
+		if code, out, _ := run(t, "help", n); code != 0 || !strings.Contains(out, "todo") {
+			t.Errorf("help %s: exit %d", n, code)
+		}
+	}
+}
+
+func TestUnknownTopicSaysWhereTheListIs(t *testing.T) {
+	code, _, errOut := run(t, "help", "frobnicate")
+	if code != 2 || !strings.Contains(errOut, "todo help index") {
+		t.Errorf("exit %d, stderr %q; want 2 naming `todo help index`", code, errOut)
+	}
+}
+
+// The manual must be usable without the spec: the items topic carries a worked example.
+func TestItemsTopicShowsAnItem(t *testing.T) {
+	_, out, _ := run(t, "help", "items")
+	for _, s := range []string{"- [ ] issue #? ", "## GitHub", "## Project", "65", "- [x]", "nested under the item", "ten columns or more"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("items topic lacks %q", s)
+		}
+	}
+}
+
+func TestHeadingsTopic(t *testing.T) {
+	_, out, _ := run(t, "help", "headings")
+	for _, s := range []string{"## GitHub", "## Project OWNER/N", "@me", "origin"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("headings topic lacks %q", s)
+		}
+	}
+}
