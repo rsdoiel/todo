@@ -1,6 +1,6 @@
 # TODO.md specification
 
-This describes how the `todo` programs (the command line DSL and the TUI) read, change and synchronize a `TODO.md` file. The README gives the quick overview; this file is the detail. Items marked **Open** are not decided yet.
+This describes how the `todo` programs (the command line) read, change and synchronize a `TODO.md` file. The README gives the quick overview; this file is the detail. Items marked **Open** are not decided yet.
 
 ## Overview
 
@@ -136,6 +136,92 @@ A GitHub title or body can contain text that CommonMark would read as block mark
 
 None.
 
+## Checking and comparing (`todo check`, `todo diff`)
+
+Two verbs that change nothing. Neither writes `TODO.md`, creates or closes an
+issue, or asks the closing question. No options.
+
+### `todo check`
+
+Answers: can `todo` read this file, and what in it is tied to GitHub?
+
+It reads `TODO.md` in the current directory and does what `todo sync` does
+before it sends anything (the same reading of headings and items, the same
+rules for a plain `## GitHub` and for `issue #?` with no title). It does not
+call `gh`, so it works offline and without a login. A plain `## GitHub` still
+needs the `origin` remote of the git repository here, which is read locally.
+
+On success it writes one line per `## GitHub` and `## Project` heading, then a
+total, to standard output:
+
+```
+line 12  ## GitHub rsdoiel/todo      4 linked, 1 new, 2 local
+line 31  ## Project caltechlibrary/6 @me   3 linked, 0 new, 0 local
+linkage: 7 linked, 1 new; 2 local items under those headings
+```
+
+- *linked* is an `issue #N` or `issue OWNER/REPO#N` item, *new* is `issue #?`,
+  and *local* is a checkbox item under the heading with no `issue` reference
+  (a note that sync never sends).
+- A plain `## GitHub` shows the repository it resolved to.
+- With no `GitHub` or `Project` heading, or none with a linked or new item, the
+  last line is `linkage: none, sync would send nothing`.
+
+Notes, one line each, for things that are valid but probably not meant:
+a heading such as `## github` or `## Github` that is not read as a GitHub
+heading, and a `## GitHub` or `## Project` heading with no items.
+
+A problem is the same error `todo sync` gives, with the line number, and the
+verb stops at the first one.
+
+| Exit | When |
+|---|---|
+| 0 | the file parses and resolves. A TODO list does not have to link to GitHub, so a file with no linkage is 0 and the output says so |
+| 2 | an argument was given |
+| 65 | the file is malformed (a heading that does not parse, a bare `issue #N` under a Project heading, `issue #?` with no title) |
+| 66 | `TODO.md` is missing, or a plain `## GitHub` has no `origin` remote |
+
+### `todo diff`
+
+Answers: what would `todo sync` change?
+
+It runs the sync's reading and decisions against GitHub, using only calls that
+read (`gh issue list`, `gh issue view`, `gh project item-list`), and then
+stops before anything is written or sent. It needs `gh` logged in, as sync does,
+and fails the same way (69) when it is not.
+
+Standard output has two parts, and nothing at all when nothing would change.
+
+1. The change to `TODO.md`, as a unified diff of the file as it is against the
+   file as sync would write it (added issues, replaced titles and bodies,
+   newly checked items).
+2. The changes on GitHub, which are not in the file, one line each:
+   `close o/r#4 Title` for a checked item whose issue is open, and
+   `create o/r Title` for an `issue #?` item. A new issue has no number yet, so
+   the diff shows its item unchanged.
+
+A last line gives the same counts `todo sync` prints, as `diff:` in place of
+`sync:`.
+
+A failed `gh` call is reported as in sync, and the diff covers what could be
+read.
+
+| Exit | When |
+|---|---|
+| 0 | `TODO.md` is in step with GitHub: sync would change nothing |
+| 1 | the answer is no: sync would change something |
+| 2 | an argument was given |
+| 65, 66, 69, 70, 74 | as for `todo sync`; every other error follows the exit status table below |
+
+Exit 1 is the "ran correctly, answer is no" status the exit-status page already
+reserves, and matches `diff(1)`, so a script can ask `todo diff` whether a sync
+is needed.
+
+### Building it
+
+- `check` is `resolve` (already a step of `todo sync`) plus a count over the sections; no change to sync.
+- `diff` runs `Syncer.Run` with a client that forwards the read calls and records, but does not make, the write calls (`Close`, `Create`, `project item-add`). The closing prompt and the file save are skipped, and the result is compared with the original bytes.
+
 ## Exit status
 
 `todo` follows the workspace exit-code convention in `~/Laboratory/CODING.md`.
@@ -143,7 +229,7 @@ None.
 | Code | Class | When |
 |------|-------|------|
 | 0 | `ok` | The command succeeded. A sync that changes nothing is 0. |
-| 1 | `negative` | The command ran correctly and the answer is no (for example `search` finds no matches). |
+| 1 | `negative` | The command ran correctly and the answer is no: `todo diff` finds that a sync would change something (and, for a future `search`, no matches). |
 | 2 | `usage` | Bad command line, nothing attempted: unknown verb or option, wrong argument count. |
 | 65 | `data` | `TODO.md` is malformed, for example a `## GitHub` or `## Project` heading that does not parse, an item under a `## Project` heading that names no repository, or an `issue #?` item with no title. |
 | 66 | `no_input` | `TODO.md` is missing and sync cannot create it (or has no open issues to create it from), or a plain `## GitHub` heading has no `origin` remote to name the repository. |
@@ -162,7 +248,7 @@ None.
 
 ## Editing rules
 
-The same rules apply whether an item is changed by the verbs or the TUI.
+The same rules apply whether an item is changed by one verb or another.
 
 - Editing a GitHub item changes the local text only. The change reaches GitHub only through checking the item (which closes the issue). A later `todo sync` replaces the title and body with GitHub's.
 - Deleting a GitHub item removes it from `TODO.md` only. The issue stays open on GitHub, so the next `todo sync` adds it again.
@@ -171,4 +257,4 @@ The same rules apply whether an item is changed by the verbs or the TUI.
 
 ## Not covered here
 
-The command line verbs and their arguments, the TUI keys and the configuration file are described in the README. This file covers only how `TODO.md` is read and written.
+The command line verbs and their arguments, and the configuration file are described in the README. This file covers only how `TODO.md` is read and written.

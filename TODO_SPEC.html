@@ -20,10 +20,10 @@
 </nav>
 <section id="main-content">
 <h1 id="todo.md-specification">TODO.md specification</h1>
-<p>This describes how the <code>todo</code> programs (the command line
-DSL and the TUI) read, change and synchronize a <code>TODO.md</code>
-file. The README gives the quick overview; this file is the detail.
-Items marked <strong>Open</strong> are not decided yet.</p>
+<p>This describes how the <code>todo</code> programs (the command line)
+read, change and synchronize a <code>TODO.md</code> file. The README
+gives the quick overview; this file is the detail. Items marked
+<strong>Open</strong> are not decided yet.</p>
 <h2 id="overview">Overview</h2>
 <p>A <code>TODO.md</code> file is CommonMark. <code>todo</code> reads it
 as a list of items grouped under headings. Items under a
@@ -318,6 +318,147 @@ wrapped.</li>
 </ul>
 <h3 id="open">Open</h3>
 <p>None.</p>
+<h2 id="checking-and-comparing-todo-check-todo-diff">Checking and
+comparing (<code>todo check</code>, <code>todo diff</code>)</h2>
+<p>Two verbs that change nothing. Neither writes <code>TODO.md</code>,
+creates or closes an issue, or asks the closing question. No
+options.</p>
+<h3 id="todo-check"><code>todo check</code></h3>
+<p>Answers: can <code>todo</code> read this file, and what in it is tied
+to GitHub?</p>
+<p>It reads <code>TODO.md</code> in the current directory and does what
+<code>todo sync</code> does before it sends anything (the same reading
+of headings and items, the same rules for a plain <code>## GitHub</code>
+and for <code>issue #?</code> with no title). It does not call
+<code>gh</code>, so it works offline and without a login. A plain
+<code>## GitHub</code> still needs the <code>origin</code> remote of the
+git repository here, which is read locally.</p>
+<p>On success it writes one line per <code>## GitHub</code> and
+<code>## Project</code> heading, then a total, to standard output:</p>
+<pre><code>line 12  ## GitHub rsdoiel/todo      4 linked, 1 new, 2 local
+line 31  ## Project caltechlibrary/6 @me   3 linked, 0 new, 0 local
+linkage: 7 linked, 1 new; 2 local items under those headings</code></pre>
+<ul>
+<li><em>linked</em> is an <code>issue #N</code> or
+<code>issue OWNER/REPO#N</code> item, <em>new</em> is
+<code>issue #?</code>, and <em>local</em> is a checkbox item under the
+heading with no <code>issue</code> reference (a note that sync never
+sends).</li>
+<li>A plain <code>## GitHub</code> shows the repository it resolved
+to.</li>
+<li>With no <code>GitHub</code> or <code>Project</code> heading, or none
+with a linked or new item, the last line is
+<code>linkage: none, sync would send nothing</code>.</li>
+</ul>
+<p>Notes, one line each, for things that are valid but probably not
+meant: a heading such as <code>## github</code> or
+<code>## Github</code> that is not read as a GitHub heading, and a
+<code>## GitHub</code> or <code>## Project</code> heading with no
+items.</p>
+<p>A problem is the same error <code>todo sync</code> gives, with the
+line number, and the verb stops at the first one.</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th scope="col">Exit</th>
+<th scope="col">When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>the file parses and resolves. A TODO list does not have to link to
+GitHub, so a file with no linkage is 0 and the output says so</td>
+</tr>
+<tr>
+<td>2</td>
+<td>an argument was given</td>
+</tr>
+<tr>
+<td>65</td>
+<td>the file is malformed (a heading that does not parse, a bare
+<code>issue #N</code> under a Project heading, <code>issue #?</code>
+with no title)</td>
+</tr>
+<tr>
+<td>66</td>
+<td><code>TODO.md</code> is missing, or a plain <code>## GitHub</code>
+has no <code>origin</code> remote</td>
+</tr>
+</tbody>
+</table>
+<h3 id="todo-diff"><code>todo diff</code></h3>
+<p>Answers: what would <code>todo sync</code> change?</p>
+<p>It runs the sync’s reading and decisions against GitHub, using only
+calls that read (<code>gh issue list</code>, <code>gh issue view</code>,
+<code>gh project item-list</code>), and then stops before anything is
+written or sent. It needs <code>gh</code> logged in, as sync does, and
+fails the same way (69) when it is not.</p>
+<p>Standard output has two parts, and nothing at all when nothing would
+change.</p>
+<ol type="1">
+<li>The change to <code>TODO.md</code>, as a unified diff of the file as
+it is against the file as sync would write it (added issues, replaced
+titles and bodies, newly checked items).</li>
+<li>The changes on GitHub, which are not in the file, one line each:
+<code>close o/r#4 Title</code> for a checked item whose issue is open,
+and <code>create o/r Title</code> for an <code>issue #?</code> item. A
+new issue has no number yet, so the diff shows its item unchanged.</li>
+</ol>
+<p>A last line gives the same counts <code>todo sync</code> prints, as
+<code>diff:</code> in place of <code>sync:</code>.</p>
+<p>A failed <code>gh</code> call is reported as in sync, and the diff
+covers what could be read.</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th scope="col">Exit</th>
+<th scope="col">When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>TODO.md</code> is in step with GitHub: sync would change
+nothing</td>
+</tr>
+<tr>
+<td>1</td>
+<td>the answer is no: sync would change something</td>
+</tr>
+<tr>
+<td>2</td>
+<td>an argument was given</td>
+</tr>
+<tr>
+<td>65, 66, 69, 70, 74</td>
+<td>as for <code>todo sync</code>; every other error follows the exit
+status table below</td>
+</tr>
+</tbody>
+</table>
+<p>Exit 1 is the “ran correctly, answer is no” status the exit-status
+page already reserves, and matches <code>diff(1)</code>, so a script can
+ask <code>todo diff</code> whether a sync is needed.</p>
+<h3 id="building-it">Building it</h3>
+<ul>
+<li><code>check</code> is <code>resolve</code> (already a step of
+<code>todo sync</code>) plus a count over the sections; no change to
+sync.</li>
+<li><code>diff</code> runs <code>Syncer.Run</code> with a client that
+forwards the read calls and records, but does not make, the write calls
+(<code>Close</code>, <code>Create</code>,
+<code>project item-add</code>). The closing prompt and the file save are
+skipped, and the result is compared with the original bytes.</li>
+</ul>
 <h2 id="exit-status">Exit status</h2>
 <p><code>todo</code> follows the workspace exit-code convention in
 <code>~/Laboratory/CODING.md</code>.</p>
@@ -343,8 +484,9 @@ wrapped.</li>
 <tr>
 <td>1</td>
 <td><code>negative</code></td>
-<td>The command ran correctly and the answer is no (for example
-<code>search</code> finds no matches).</td>
+<td>The command ran correctly and the answer is no:
+<code>todo diff</code> finds that a sync would change something (and,
+for a future <code>search</code>, no matches).</td>
 </tr>
 <tr>
 <td>2</td>
@@ -425,8 +567,8 @@ line each on standard error. It never exits 0 with failures. An
 open-issue list of 1000 or more is a failure, not a quiet cut-off.</li>
 </ul>
 <h2 id="editing-rules">Editing rules</h2>
-<p>The same rules apply whether an item is changed by the verbs or the
-TUI.</p>
+<p>The same rules apply whether an item is changed by one verb or
+another.</p>
 <ul>
 <li>Editing a GitHub item changes the local text only. The change
 reaches GitHub only through checking the item (which closes the issue).
@@ -440,9 +582,9 @@ it again.</li>
 <li>An item and its child items move and delete together.</li>
 </ul>
 <h2 id="not-covered-here">Not covered here</h2>
-<p>The command line verbs and their arguments, the TUI keys and the
-configuration file are described in the README. This file covers only
-how <code>TODO.md</code> is read and written.</p>
+<p>The command line verbs and their arguments, and the configuration
+file are described in the README. This file covers only how
+<code>TODO.md</code> is read and written.</p>
 </section>
 <footer>
 <p>todo. This page is also published as <a href="TODO_SPEC.md">Markdown</a>.</p>
