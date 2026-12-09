@@ -210,6 +210,37 @@ them.</p>
 sync. First <code>todo</code> shows the issue and asks
 <code>add a comment? y/n</code>; <code>y</code> opens
 <code>VISUAL</code> or <code>EDITOR</code> for a closing comment.</p>
+<h2 id="checking-and-comparing">Checking and comparing</h2>
+<p>Two verbs change nothing, so they are safe to run any time.</p>
+<p><code>todo check</code> says whether <code>todo</code> can read
+<code>TODO.md</code> and what in it is tied to GitHub. It does not call
+<code>gh</code>, so it works offline:</p>
+<pre><code>line 7  ## GitHub (rsdoiel/todo)  4 linked, 1 new, 2 local
+linkage: 4 linked, 1 new; 2 local items under those headings</code></pre>
+<p><em>linked</em> is an <code>issue #N</code> item, <em>new</em> is
+<code>issue #?</code>, and <em>local</em> is a checkbox item under that
+heading with no <code>issue</code> reference. A list does not have to
+link to GitHub: a file with no linkage prints
+<code>linkage: none, sync would send nothing</code> and is fine. A
+problem is the same error <code>todo sync</code> gives, with the line
+number (exit 65), and a missing <code>TODO.md</code> is exit 66.</p>
+<p><code>todo diff</code> says what <code>todo sync</code> would change.
+It reads GitHub with <code>gh</code>, then stops before writing or
+sending anything. Output is the change to <code>TODO.md</code> as a
+unified diff, then the changes on GitHub that are not in the file, then
+counts:</p>
+<pre><code>--- TODO.md
++++ TODO.md (after sync)
+@@ -7,3 +7,4 @@
+ - [ ] issue #1 Prototype the todo cli
++- [ ] issue #8 Added on GitHub since the last sync
+close rsdoiel/todo#5 Make the manual page say how to add a new issue
+create rsdoiel/todo Describe the problem
+diff: 1 added, 0 updated, 0 checked, 1 closed, 1 created, 0 failed</code></pre>
+<p>When <code>TODO.md</code> is already in step with GitHub it prints
+nothing and exits 0. When a sync would change something it exits 1, so a
+script can ask whether a sync is needed. Other errors use the exit codes
+in <code>todo help exit-status</code>.</p>
 </section>
 <footer>
 <p>todo. This page is also published as <a href="index.md">Markdown</a>.</p>

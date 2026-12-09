@@ -156,3 +156,41 @@ yours, and a sync keeps them.
 Checking the box (`- [x]`) closes the issue on the next sync. First `todo`
 shows the issue and asks `add a comment? y/n`; `y` opens `VISUAL` or `EDITOR`
 for a closing comment.
+
+## Checking and comparing
+
+Two verbs change nothing, so they are safe to run any time.
+
+`todo check` says whether `todo` can read `TODO.md` and what in it is tied to
+GitHub. It does not call `gh`, so it works offline:
+
+```
+line 7  ## GitHub (rsdoiel/todo)  4 linked, 1 new, 2 local
+linkage: 4 linked, 1 new; 2 local items under those headings
+```
+
+*linked* is an `issue #N` item, *new* is `issue #?`, and *local* is a checkbox
+item under that heading with no `issue` reference. A list does not have to link
+to GitHub: a file with no linkage prints `linkage: none, sync would send
+nothing` and is fine. A problem is the same error `todo sync` gives, with the
+line number (exit 65), and a missing `TODO.md` is exit 66.
+
+`todo diff` says what `todo sync` would change. It reads GitHub with `gh`, then
+stops before writing or sending anything. Output is the change to `TODO.md` as
+a unified diff, then the changes on GitHub that are not in the file, then
+counts:
+
+```
+--- TODO.md
++++ TODO.md (after sync)
+@@ -7,3 +7,4 @@
+ - [ ] issue #1 Prototype the todo cli
++- [ ] issue #8 Added on GitHub since the last sync
+close rsdoiel/todo#5 Make the manual page say how to add a new issue
+create rsdoiel/todo Describe the problem
+diff: 1 added, 0 updated, 0 checked, 1 closed, 1 created, 0 failed
+```
+
+When `TODO.md` is already in step with GitHub it prints nothing and exits 0. When a
+sync would change something it exits 1, so a script can ask whether a sync is
+needed. Other errors use the exit codes in `todo help exit-status`.

@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- `todo check` reads TODO.md and reports what is tied to GitHub, without calling gh. A file with no GitHub linkage is fine (exit 0); a malformed one is exit 65.
+- `todo diff` shows what `todo sync` would change: a unified diff of TODO.md, then the `close` and `create` lines for changes on GitHub, then counts. It changes nothing, prints nothing when TODO.md is in step (exit 0), and exits 1 when a sync would change something.
 - `todo help index` (alias `topics`) lists the help topics with a line each; an unknown topic says where the list is. New topics `items` (what an item looks like, how to add an issue, what becomes its title and body) and `headings` (the `## GitHub` and `## Project` headings).
 - A new issue is created without leading blank lines in its body.
 

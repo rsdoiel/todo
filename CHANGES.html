@@ -22,6 +22,14 @@
 <h1 id="change-log">Change log</h1>
 <h2 id="unreleased">Unreleased</h2>
 <ul>
+<li><code>todo check</code> reads TODO.md and reports what is tied to
+GitHub, without calling gh. A file with no GitHub linkage is fine (exit
+0); a malformed one is exit 65.</li>
+<li><code>todo diff</code> shows what <code>todo sync</code> would
+change: a unified diff of TODO.md, then the <code>close</code> and
+<code>create</code> lines for changes on GitHub, then counts. It changes
+nothing, prints nothing when TODO.md is in step (exit 0), and exits 1
+when a sync would change something.</li>
 <li><code>todo help index</code> (alias <code>topics</code>) lists the
 help topics with a line each; an unknown topic says where the list is.
 New topics <code>items</code> (what an item looks like, how to add an
