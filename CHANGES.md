@@ -1,6 +1,10 @@
 
 # Change log
 
+## v0.0.4, 2026-12-15
+
+Final release. `todo` is superseded by `wk todo sync`, `wk todo diff` and `wk todo check` in workerkit. They read the same `TODO.md` and give the same output and exit codes; the specification (`TODO_SPEC.md`) and the help topics moved with them. This version changes no behavior. The project is marked as moved in `codemeta.json`, and the repository is kept.
+
 ## v0.0.3, 2026-12-09
 
 - `todo check` reads TODO.md and reports what is tied to GitHub, without calling gh. A file with no GitHub linkage is fine (exit 0); a malformed one is exit 65.

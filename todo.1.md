@@ -2,8 +2,8 @@
 title: todo
 section: 1
 header: user manual
-footer: version 0.0.3 3392a30
-date: 2026-12-09
+footer: version 0.0.4 f35ca42
+date: 2026-12-15
 author: R. S. Doiel
 ---
 

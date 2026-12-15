@@ -1,6 +1,8 @@
 
 # TODO
 
+**Superseded.** `todo` has moved into [workerkit](https://github.com/rsdoiel/workerkit) as `wk todo sync`, `wk todo diff` and `wk todo check`. They read the same `TODO.md` and give the same output and exit codes. This repository is kept for its history and for v0.0.4, the last release; new work goes to workerkit. Run `wk help todo` and `wk help todofile` there.
+
 This project is a simple tool for making and working with a Markdown base TODO list. Its main feature is an ability to sync TODO items with GitHub via the `gh` cli.
 
 ## concept

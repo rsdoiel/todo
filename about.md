@@ -1,7 +1,7 @@
 ---
 title: todo
 abstract: |-
-  This is a simple program for managing a Markdown based TODO list that can be integrated with GitHub issues.
+  Superseded by wk todo, in workerkit. This is a simple program for managing a Markdown based TODO list that can be integrated with GitHub issues.
 authors:
   - family_name: Doiel
     given_name: R. S.
@@ -10,7 +10,7 @@ authors:
 
 
 repository_code: https://github.com/rsdoiel/todo
-version: 0.0.3
+version: 0.0.4
 license_url: https://www.gnu.org/licenses/agpl-3.0.txt
 
 programming_language:
@@ -21,15 +21,15 @@ keywords:
   - Markdown
   - GitHub
 
-date_released: 2026-12-09
+date_released: 2026-12-15
 ---
 
 About this software
 ===================
 
-## todo 0.0.3
+## todo 0.0.4
 
-`todo check` reads TODO.md and reports what is tied to GitHub without calling gh; a file with no GitHub linkage is fine. `todo diff` shows what `todo sync` would change (a unified diff of TODO.md, then the close and create lines for GitHub) and exits 1 when a sync would change something. `todo help index` lists the help topics, with new `items` and `headings` topics that say how to add an issue and what becomes its title and body. A new issue is created without leading blank lines in its body.
+Final release. todo is superseded by `wk todo sync`, `wk todo diff` and `wk todo check` in workerkit (github.com/rsdoiel/workerkit), which read the same TODO.md, give the same output and exit codes, and move the specification (TODO_SPEC.md) and the help topics with them. This version changes no behavior; it marks the project as moved. The repository is kept, not deleted.
 
 ## Authors
 
@@ -40,7 +40,7 @@ About this software
 
 
 
-This is a simple program for managing a Markdown based TODO list that can be integrated with GitHub issues.
+Superseded by wk todo, in workerkit. This is a simple program for managing a Markdown based TODO list that can be integrated with GitHub issues.
 
 - [License](https://www.gnu.org/licenses/agpl-3.0.txt)
 - [Code Repository](https://github.com/rsdoiel/todo)
